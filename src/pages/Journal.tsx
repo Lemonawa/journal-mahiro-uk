@@ -787,6 +787,7 @@ function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: 
                                     now={now}
                                     colors={s => substancesOf(s).map(color)}
                                     names={s => andList(substancesOf(s).map(x => nameOf(x, s, byId)))}
+                                    parts={s => substancesOf(s).map(x => ({ name: nameOf(x, s, byId), color: color(x) }))}
                                     row={s => <SessionRow s={s} data={data} byId={byId} />}
                                     onlyStarred={onlyStarred}
                                 />

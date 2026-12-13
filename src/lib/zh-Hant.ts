@@ -1042,6 +1042,7 @@ const zh: Record<string, string> = {
     'Chemical structures': '化學結構',
     'Source code': '原始碼',
     // pages/Updates.tsx
+    'In the calendar, each day\'s dots sit overlapped and spread apart when you point at the day with a mouse, and the grey fill behind it glides from day to day as you move along the month, and unfolds downward to list what was taken that day.': '在日曆裡，每天的圓點疊在一起，用滑鼠指著那天時會散開，後面的灰色底塊會隨著你在日期之間移動而滑過去，再往下展開列出那天用了什麼',
     'The name Oyama Journal beside the logo in the sidebar is larger.': '側邊欄標誌旁的 Oyama Journal 字樣變大了',
     'A combination now shows when one medicine changes how fast the body clears another through a liver enzyme, so the other builds up or wears off sooner; each substance’s page lists the enzymes it uses and the ones it slows or speeds. From the FDA’s table.': '混用現在會說明一種藥會不會改變身體清除另一種的快慢（透過某個肝酶），讓另一種在體內累積或更早消退；每種物质的頁面也列出它走哪些酶、抑制或誘導哪些酶。資料來自 FDA 的表。',
     'Switches, the reading box on charts, the dose dial, the colour dots in the structure legend and the intro’s icon lose their shadows too, and are flat.': '開關、圖表上的讀數框、劑量轉盤、結構圖例的色點和介紹頁的圖示也都去掉了陰影，改成平的。',

@@ -1225,6 +1225,115 @@ path.ink-draw {
     }
 }
 
+/* The calendar's hover preview (components/JournalCalendar.tsx). It grows a
+   little to size where it stands as it fades in, glides from day to day, and
+   fades out. Both on --ease-spring: a critically damped spring's curve, off
+   quickly and easing a long way in, with no overshoot. */
+@keyframes peek-in {
+    from {
+        opacity: 0;
+        scale: 0.94;
+    }
+    to {
+        opacity: 1;
+        scale: 1;
+    }
+}
+.cal-peek[data-gliding] {
+    transition: transform 520ms var(--ease-spring);
+}
+@keyframes peek-out {
+    to {
+        opacity: 0;
+        scale: 0.97;
+    }
+}
+.cal-peek-card {
+    animation: peek-in 360ms var(--ease-spring) both;
+}
+.cal-peek[data-leaving] .cal-peek-card {
+    animation: peek-out 140ms var(--ease-standard) both;
+}
+@media (prefers-reduced-motion: reduce) {
+    .cal-peek[data-gliding] {
+        transition: none;
+    }
+    .cal-peek-card {
+        animation: none;
+    }
+}
+
+/* The calendar's hover fill (components/JournalCalendar.tsx). One block
+   behind the day pointed at: it fades in on the first day, glides from day
+   to day, and fades out. Once the day's discs have spread, its foot unfolds
+   down over the days below as a shelf naming each disc, as if the block
+   had grown; going to another day, the shelf takes that day's height as
+   it glides. All on --ease-spring, a critically damped spring's curve: off
+   quickly, easing a long way in, with no overshoot. */
+.cal-glide {
+    animation: fade-in 160ms var(--ease-standard) both;
+}
+.cal-glide[data-gliding] {
+    animation: none;
+    transition:
+        transform 460ms var(--ease-spring),
+        width 460ms var(--ease-spring),
+        height 460ms var(--ease-spring);
+}
+.cal-glide[data-leaving] {
+    animation: fade-out 140ms var(--ease-standard) both;
+}
+.cal-glide-top {
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+.cal-glide-shelf {
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+    clip-path: inset(0 0 0 0);
+    animation: shelf-unfold 520ms var(--ease-spring) 140ms both;
+    transition: height 460ms var(--ease-spring);
+}
+@keyframes shelf-unfold {
+    from {
+        clip-path: inset(0 0 100% 0);
+    }
+}
+.cal-glide-row {
+    animation: fade-in 200ms var(--ease-standard) both;
+    animation-delay: calc(200ms + var(--i) * 30ms);
+}
+.cal-glide[data-gliding] .cal-glide-row {
+    animation-delay: calc(80ms + var(--i) * 20ms);
+}
+@media (prefers-reduced-motion: reduce) {
+    .cal-glide[data-gliding],
+    .cal-glide-shelf {
+        transition: none;
+    }
+    .cal-glide-shelf,
+    .cal-glide-row {
+        animation: none;
+    }
+}
+
+/* A day's discs in the calendar (components/JournalCalendar.tsx): tucked
+   together at rest, spread apart while the day is pointed at, on
+   the spring's curve, from the middle out. */
+.day-disc {
+    translate: var(--rest) 0;
+    transition: translate 520ms var(--ease-spring);
+    transition-delay: 0ms;
+}
+:where(:root:not([data-input="touch"])) [data-day]:hover .day-disc,
+[data-day]:focus-visible .day-disc {
+    translate: var(--spread) 0;
+    transition-delay: var(--wait);
+}
+@media (prefers-reduced-motion: reduce) {
+    .day-disc {
+        transition: none;
+    }
+}
+
 /* ── reduced motion ─────────────────────────────────────────────────────────
    Everything still lands in the same end state; it just gets there at once.
    Collapsibles keep grid-template-rows, so they still open and close. */

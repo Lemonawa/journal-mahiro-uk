@@ -15,6 +15,10 @@ interface Day {
 
 const days = (): Day[] => [
     {
+        date: '2026-12-13',
+        lines: [tr('In the calendar, each day\'s dots sit overlapped and spread apart when you point at the day with a mouse, and the grey fill behind it glides from day to day as you move along the month, and unfolds downward to list what was taken that day.')],
+    },
+    {
         date: '2026-12-12',
         lines: [tr('The name Oyama Journal beside the logo in the sidebar is larger.'), tr('The Christmas snow in the title bar carries on where it was when you go to another page, instead of starting its fall again.'), tr('Going back to a page puts it where you had scrolled it to, instead of at its top.'), tr('Opening the site, or the app on your Home Screen, now starts on the journal instead of search once you keep a journal here.'), tr('On Overview, each substance is a card, two to a row: when it was last used, its sessions as a big number and as a row of dots, and its tolerance now as a ring.'), tr('On Overview, the choice of 30 days, 12 months or All sits on the line of the Sessions heading, and weight is at the bottom with its chart over the same range.')],
     },
