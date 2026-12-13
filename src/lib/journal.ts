@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { go } from './router';
 import { kv } from './kv';
+import { validLevel, type LevelEntry } from './drugLevels';
 
 /* The journal: what was taken, how much, how and when. Kept in this
    browser (localStorage). With an account it's also kept there, encrypted
@@ -86,6 +87,9 @@ export interface JournalData {
     /** What the HRT tab kept, before it was taken out. Nothing reads it
      *  now; it's carried along as it was so nothing logged there is lost. */
     hrt?: unknown;
+    /** Measured blood levels of medicines (lib/drugLevels.ts), oldest
+     *  first. Deleted ones go in `gone`. */
+    levels?: LevelEntry[];
     /** How it felt at a moment, written down then (Feeling). Deleted ones go in `gone`. */
     feels?: Feeling[];
     /** Doses logged for someone else in a session (a friend's), kept apart
@@ -160,6 +164,7 @@ export function cleanJournal(raw: unknown): JournalData {
         meta: obj(d.meta) as Record<string, SessionMeta>,
         gone: obj(d.gone) as Record<string, number>,
         ...(d.hrt && typeof d.hrt === 'object' ? { hrt: d.hrt } : {}),
+        ...(Array.isArray(d.levels) && d.levels.some(validLevel) ? { levels: d.levels.filter(validLevel).sort(byTime) } : {}),
         ...(Array.isArray(d.feels) && d.feels.some(validFeeling) ? { feels: d.feels.filter(validFeeling).sort(byTime) } : {}),
         ...(Array.isArray(d.others) && d.others.some(validOther) ? { others: d.others.filter(validOther).sort(byTime) } : {}),
     };
@@ -280,7 +285,7 @@ export function useJournal() {
         commit({ ...data, meta: { ...(data.meta ?? {}), [session]: next } });
     }, []);
     // Everything goes, and says so, so it goes from the account's copy too.
-    // Weights stay: they're cleared on their own (clearWeights).
+    // Weights and blood levels stay: they're cleared on their own.
     const clear = useCallback(() => {
         const t = Date.now();
         const gone = { ...(data.gone ?? {}) };
@@ -289,7 +294,7 @@ export function useJournal() {
         for (const k of Object.keys(data.meta ?? {})) meta[k] = { at: t };
         for (const f of data.feels ?? []) gone[f.id] = t;
         for (const o of data.others ?? []) gone[o.id] = t;
-        commit({ ...empty(), weights: data.weights, hrt: data.hrt, meta, gone });
+        commit({ ...empty(), weights: data.weights, hrt: data.hrt, ...(data.levels?.length ? { levels: data.levels } : {}), meta, gone });
     }, []);
     const replace = useCallback((next: JournalData) => commit(next), []);
     return { data: snapshot, add, update, remove, removeSession, setColor, setMeta, clear, replace };
@@ -317,6 +322,32 @@ export function useWeights() {
         commit({ ...data, weights: [], gone });
     }, []);
     return { weights: snapshot.weights ?? [], add, update, remove, clear };
+}
+
+const NO_LEVELS: LevelEntry[] = [];
+
+/** Blood levels: logged, changed and deleted like doses, in the same
+ *  record, so they sync, export and import with the rest of the journal. */
+export function useLevels() {
+    const snapshot = useSyncExternalStore(subscribe, () => data);
+    const add = useCallback((e: Omit<LevelEntry, 'id' | 'at'>) => {
+        const entry: LevelEntry = { ...e, id: newId(), at: Date.now() };
+        commit({ ...data, levels: [...(data.levels ?? []), entry].sort(byTime) });
+        return entry;
+    }, []);
+    const update = useCallback((e: LevelEntry) => {
+        commit({ ...data, levels: (data.levels ?? []).map(x => (x.id === e.id ? { ...e, at: Date.now() } : x)).sort(byTime) });
+    }, []);
+    const remove = useCallback((id: string) => {
+        commit({ ...data, levels: (data.levels ?? []).filter(x => x.id !== id), gone: { ...(data.gone ?? {}), [id]: Date.now() } });
+    }, []);
+    const clear = useCallback(() => {
+        const t = Date.now();
+        const gone = { ...(data.gone ?? {}) };
+        for (const e of data.levels ?? []) gone[e.id] = t;
+        commit({ ...data, levels: [], gone });
+    }, []);
+    return { levels: snapshot.levels ?? NO_LEVELS, add, update, remove, clear };
 }
 
 const NO_FEELS: Feeling[] = [];
@@ -430,6 +461,14 @@ export function syncMerge(local: JournalData, remote: JournalData): JournalData 
     }
     const others = [...otherById.values()].filter(o => !(o.id in gone)).sort(byTime);
 
+    const levelById = new Map<string, LevelEntry>();
+    for (const e of remote.levels ?? []) levelById.set(e.id, e);
+    for (const e of local.levels ?? []) {
+        const r = levelById.get(e.id);
+        if (!r || (e.at ?? 0) > (r.at ?? 0)) levelById.set(e.id, e);
+    }
+    const levels = [...levelById.values()].filter(e => !(e.id in gone)).sort(byTime);
+
     const hrt = local.hrt ?? remote.hrt;
     let next: JournalData = {
         v: 1,
@@ -439,6 +478,7 @@ export function syncMerge(local: JournalData, remote: JournalData): JournalData 
         meta,
         gone,
         ...(hrt ? { hrt } : {}),
+        ...(levels.length ? { levels } : {}),
         ...(feels.length ? { feels } : {}),
         ...(others.length ? { others } : {}),
     };
@@ -569,6 +609,7 @@ export function parseImport(text: string, resolve: (name: string) => { id: strin
         const hrt = r.hrt && typeof r.hrt === 'object' ? r.hrt : undefined;
         const feels = Array.isArray(r.feels) ? (r.feels as unknown[]).filter(validFeeling) : [];
         const others = Array.isArray(r.others) ? (r.others as unknown[]).filter(validOther) : [];
+        const levels = Array.isArray(r.levels) ? (r.levels as unknown[]).filter(validLevel) : [];
         return {
             v: 1,
             ingestions,
@@ -576,6 +617,7 @@ export function parseImport(text: string, resolve: (name: string) => { id: strin
             colors: (r.colors as Record<string, string>) ?? {},
             meta: (r.meta as Record<string, SessionMeta>) ?? {},
             ...(hrt ? { hrt } : {}),
+            ...(levels.length ? { levels } : {}),
             ...(feels.length ? { feels } : {}),
             ...(others.length ? { others } : {}),
         };
@@ -757,12 +799,27 @@ export function merge(into: JournalData, from: JournalData): { next: JournalData
         next = { ...next, colors: withColor(next, o.substance) };
     }
     others.sort(byTime);
+    // A blood level already here (same drug, minute and value) isn't added twice.
+    const lKey = (e: LevelEntry) => `${e.drug}|${e.name ?? ''}|${Math.round(e.time / 60000)}|${e.value}`;
+    const lSeen = new Set((into.levels ?? []).map(lKey));
+    const lIds = new Set((into.levels ?? []).map(e => e.id));
+    const levels = [...(into.levels ?? [])];
+    for (const e of from.levels ?? []) {
+        const key = lKey(e);
+        if (lSeen.has(key)) continue;
+        lSeen.add(key);
+        const id = lIds.has(e.id) || into.gone?.[e.id] ? newId() : e.id;
+        lIds.add(id);
+        levels.push({ ...e, id, at: t });
+    }
+    levels.sort(byTime);
     return {
         next: {
             ...next,
             weights,
             meta: { ...meta, ...(into.meta ?? {}) },
             ...(hrt ? { hrt } : {}),
+            ...(levels.length ? { levels } : {}),
             ...(feels.length ? { feels } : {}),
             ...(others.length ? { others } : {}),
         },

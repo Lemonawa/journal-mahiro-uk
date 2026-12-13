@@ -19,7 +19,7 @@ export function addressLang(value: string | null | undefined): { lang: 'en' | 'z
 }
 
 /** The journal's tabs past its first, Overview, which is /journal itself. */
-export type JournalView = 'log' | 'tolerance' | 'weight';
+export type JournalView = 'log' | 'tolerance' | 'weight' | 'levels';
 
 export type Route =
     | { page: 'home' }
@@ -142,6 +142,7 @@ export function parse(path: string): Route {
         if (parts[1] === 'stats') return { page: 'journal' };
         if (parts[1] === 'tolerance') return { page: 'journal', view: 'tolerance' };
         if (parts[1] === 'weight') return { page: 'journal', view: 'weight' };
+        if (parts[1] === 'levels') return { page: 'journal', view: 'levels' };
         // The HRT tab was taken out; old links land on Overview.
         if (parts[1] === 'hrt') return { page: 'journal' };
         if (parts[1] === 'substance' && parts[2]) return { page: 'journal', substance: parts[2] };

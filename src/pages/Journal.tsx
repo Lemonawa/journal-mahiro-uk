@@ -28,6 +28,7 @@ import { isHrt, sparkleFrom, toast } from '../lib/eggs';
 import { courseForDose, formatMinutes } from '../lib/time';
 import Doodle from '../components/Doodle';
 import { WeightLog } from '../components/WeightLog';
+import { LevelLog } from '../components/LevelLog';
 import { Feelings, useSessionFeels } from '../components/Feelings';
 import { SummaryCopy } from '../components/SummaryCopy';
 import { IngestionForm } from '../components/IngestionForm';
@@ -559,12 +560,13 @@ export function Journal({
     return <JournalHome index={index} byId={byId} view={view} />;
 }
 
-const JOURNAL_TAB_ORDER = ['overview', 'log', 'tolerance', 'weight'] as const;
+const JOURNAL_TAB_ORDER = ['overview', 'log', 'tolerance', 'weight', 'levels'] as const;
 const JOURNAL_TABS = [
     { id: 'overview', label: 'Overview' },
     { id: 'log', label: 'Log' },
     { id: 'tolerance', label: 'Tolerance' },
     { id: 'weight', label: 'Weight' },
+    { id: 'levels', label: 'Levels' },
 ] as const;
 
 function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: Map<string, IndexEntry>; view?: JournalView }) {
@@ -581,6 +583,7 @@ function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: 
     // place: true, or the id of the one to open on (a liquid the form offered).
     const [product, setProduct] = useState<boolean | string>(false);
     const [onlyStarred, setOnlyStarred] = useState(false);
+    const levelsOn = useFeature('levels');
     const [matrix, setMatrix] = useState<ComboMatrix>();
     useEffect(() => {
         document.title = tr('Journal');
@@ -656,7 +659,7 @@ function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: 
                                 {tr('Favourites')}
                             </button>
                         )}
-                        {view !== 'weight' && (
+                        {view !== 'weight' && view !== 'levels' && (
                             <button
                                 type="button"
                                 className={`${adding ? headerAction : headerActionAccent} tap-target`}
@@ -678,7 +681,7 @@ function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: 
                     like Settings': a strip across the column, straight under
                     the title, that the form opening below never moves. */}
                 <Tabs
-                    tabs={JOURNAL_TABS.map(x => ({ ...x, label: tr(x.label, undefined, x.id === 'log' || x.id === 'overview' ? 'tab' : undefined) }))}
+                    tabs={JOURNAL_TABS.filter(x => x.id !== 'levels' || levelsOn || view === 'levels').map(x => ({ ...x, label: tr(x.label, undefined, x.id === 'log' || x.id === 'overview' ? 'tab' : undefined) }))}
                     value={tab}
                     onChange={v => go(v === 'overview' ? { page: 'journal' } : { page: 'journal', view: v }, { replace: true })}
                     className="mb-6"
@@ -728,6 +731,8 @@ function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: 
                 <div key={tab} className={anim}>
                     {view === 'weight' ? (
                         <WeightLog />
+                    ) : view === 'levels' ? (
+                        <LevelLog />
                     ) : view === 'tolerance' ? (
                         <TolerancePanel byId={byId} now={now} names={x => nameOf(x, data.ingestions, byId)} since={since} />
                     ) : !view && count > 0 ? (
