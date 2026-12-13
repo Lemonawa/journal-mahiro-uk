@@ -1,7 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { go } from './router';
 import { kv } from './kv';
-import { DEFAULT_HRT_SETTINGS, cleanHrt, emptyHrt, mergeHrt, mergeTrackerImport, type HrtData, type HrtSettings } from './hrtData';
 
 /* The journal: what was taken, how much, how and when. Kept in this
    browser (localStorage). With an account it's also kept there, encrypted
@@ -84,9 +83,9 @@ export interface JournalData {
     meta?: Record<string, SessionMeta>;
     /** Deleted doses: id to when, ms. */
     gone?: Record<string, number>;
-    /** HRT, as the HRT Tracker keeps it (lib/hrtData.ts). Its deleted
-     *  records go in `gone` too. */
-    hrt?: HrtData;
+    /** What the HRT tab kept, before it was taken out. Nothing reads it
+     *  now; it's carried along as it was so nothing logged there is lost. */
+    hrt?: unknown;
     /** How it felt at a moment, written down then (Feeling). Deleted ones go in `gone`. */
     feels?: Feeling[];
     /** Doses logged for someone else in a session (a friend's), kept apart
@@ -160,7 +159,7 @@ export function cleanJournal(raw: unknown): JournalData {
         colors: obj(d.colors) as Record<string, string>,
         meta: obj(d.meta) as Record<string, SessionMeta>,
         gone: obj(d.gone) as Record<string, number>,
-        ...(cleanHrt(d.hrt) ? { hrt: cleanHrt(d.hrt) } : {}),
+        ...(d.hrt && typeof d.hrt === 'object' ? { hrt: d.hrt } : {}),
         ...(Array.isArray(d.feels) && d.feels.some(validFeeling) ? { feels: d.feels.filter(validFeeling).sort(byTime) } : {}),
         ...(Array.isArray(d.others) && d.others.some(validOther) ? { others: d.others.filter(validOther).sort(byTime) } : {}),
     };
@@ -378,47 +377,6 @@ export function namesOf(others: OtherDose[]): string[] {
     return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([w]) => w);
 }
 
-const EMPTY_HRT = emptyHrt();
-type HrtList = 'doses' | 'labs' | 'plan' | 'supplies';
-
-/** HRT: doses, blood tests, the plan and what's on hand, in the same record
- *  as the journal, so it syncs, exports and imports with it. */
-export function useHrt() {
-    const snapshot = useSyncExternalStore(subscribe, () => data);
-    const hrt = snapshot.hrt ?? EMPTY_HRT;
-    const put = useCallback((next: Partial<HrtData>, gone?: Record<string, number>) => {
-        commit({ ...data, hrt: { ...(data.hrt ?? emptyHrt()), ...next }, ...(gone ? { gone } : {}) });
-    }, []);
-    /** Adds it, or puts it in place of the one with its id. */
-    const save = useCallback(
-        <K extends HrtList>(list: K, item: HrtData[K][number]) => {
-            const cur = (data.hrt ?? emptyHrt())[list] as { id: string }[];
-            const stamped = { ...item, at: Date.now() };
-            const next = cur.some(x => x.id === item.id) ? cur.map(x => (x.id === item.id ? stamped : x)) : [...cur, stamped];
-            put({ [list]: next } as Partial<HrtData>);
-        },
-        [put],
-    );
-    const remove = useCallback(
-        (list: HrtList, id: string) => {
-            const cur = (data.hrt ?? emptyHrt())[list] as { id: string }[];
-            put({ [list]: cur.filter(x => x.id !== id) } as Partial<HrtData>, { ...(data.gone ?? {}), [id]: Date.now() });
-        },
-        [put],
-    );
-    const setSettings = useCallback(
-        (patch: Partial<HrtSettings>) => put({ settings: { ...DEFAULT_HRT_SETTINGS, ...(data.hrt?.settings ?? {}), ...patch, at: Date.now() } }),
-        [put],
-    );
-    /** What a file from the HRT Tracker brought; returns how many records were new. */
-    const importTracker = useCallback((from: HrtData) => {
-        const { next, added } = mergeTrackerImport(data.hrt, from, data.gone ?? {}, newId);
-        commit({ ...data, hrt: next });
-        return added;
-    }, []);
-    return { hrt, settings: hrt.settings ?? DEFAULT_HRT_SETTINGS, save, remove, setSettings, importTracker };
-}
-
 export const colorOf = (d: JournalData, substance: string) => d.colors[substance] ?? PALETTE[0];
 
 /** This device's journal and the account's, as one. The same two give the
@@ -472,7 +430,7 @@ export function syncMerge(local: JournalData, remote: JournalData): JournalData 
     }
     const others = [...otherById.values()].filter(o => !(o.id in gone)).sort(byTime);
 
-    const hrt = mergeHrt(local.hrt, remote.hrt, gone);
+    const hrt = local.hrt ?? remote.hrt;
     let next: JournalData = {
         v: 1,
         ingestions,
@@ -608,7 +566,7 @@ export function parseImport(text: string, resolve: (name: string) => { id: strin
     if (Array.isArray(r.ingestions)) {
         const ingestions = (r.ingestions as unknown[]).filter(valid);
         const weights = Array.isArray(r.weights) ? (r.weights as unknown[]).filter(validWeight) : [];
-        const hrt = cleanHrt(r.hrt);
+        const hrt = r.hrt && typeof r.hrt === 'object' ? r.hrt : undefined;
         const feels = Array.isArray(r.feels) ? (r.feels as unknown[]).filter(validFeeling) : [];
         const others = Array.isArray(r.others) ? (r.others as unknown[]).filter(validOther) : [];
         return {
@@ -769,7 +727,7 @@ export function merge(into: JournalData, from: JournalData): { next: JournalData
         addedWeights++;
     }
     weights.sort(byTime);
-    const hrt = from.hrt ? mergeTrackerImport(into.hrt, from.hrt, into.gone ?? {}, newId, t).next : into.hrt;
+    const hrt = into.hrt ?? from.hrt;
     // A feeling already here (same minute, same mark, same words) isn't added twice.
     const fKey = (f: Feeling) => `${Math.round(f.time / 60000)}|${f.rating ?? ''}|${f.note ?? ''}`;
     const fSeen = new Set((into.feels ?? []).map(fKey));

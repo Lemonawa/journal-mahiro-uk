@@ -12,10 +12,8 @@
 
 import { dateLocale, isZh, tr } from './i18n';
 import { RATINGS, sessionsOf, type Ingestion, type JournalData } from './journal';
-import type { HrtDose, HrtLab } from './hrtData';
 
 const DAY = 86_400_000;
-const H = 3600_000;
 
 export interface SummaryOptions {
     days: number;
@@ -28,10 +26,6 @@ export interface SummaryOptions {
     name: (i: Ingestion) => string;
     /** The amounts added up, "300 mg", or '' when they can't be. */
     sum: (total: number, unit: string) => string;
-    /** HRT, when it's turned on: "Estradiol valerate 5 mg, injection". */
-    hrtDose?: (d: HrtDose) => string;
-    /** "E2 120 pg/mL". */
-    hrtLab?: (l: HrtLab) => string;
 }
 
 const startOfDay = (t: number) => {
@@ -91,9 +85,6 @@ export function summaryText(d: JournalData, o: SummaryOptions): string {
     }
 
     const c = summaryComma();
-    if (o.hrtDose) for (const x of d.hrt?.doses ?? []) if (inside(x.timeH * H)) put(x.timeH * H, `${clock(x.timeH * H)} HRT${c}${o.hrtDose(x)}`);
-    if (o.hrtLab) for (const x of d.hrt?.labs ?? []) if (inside(x.timeH * H)) put(x.timeH * H, `${clock(x.timeH * H)} ${tr('Blood test')}${c}${o.hrtLab(x)}`);
-
     const out: string[] = [tr('My journal over the last {0} days. Times are local. Marks are on Shulgin’s scale, from - to ++++.', { 0: o.days })];
     if (!lines.length) return `${out[0]}\n\n${tr('Nothing was logged in these days.')}\n`;
 

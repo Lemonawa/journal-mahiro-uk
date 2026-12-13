@@ -28,7 +28,6 @@ import { isHrt, sparkleFrom, toast } from '../lib/eggs';
 import { courseForDose, formatMinutes } from '../lib/time';
 import Doodle from '../components/Doodle';
 import { WeightLog } from '../components/WeightLog';
-import { HrtLog } from '../components/HrtLog';
 import { Feelings, useSessionFeels } from '../components/Feelings';
 import { SummaryCopy } from '../components/SummaryCopy';
 import { IngestionForm } from '../components/IngestionForm';
@@ -560,13 +559,12 @@ export function Journal({
     return <JournalHome index={index} byId={byId} view={view} />;
 }
 
-const JOURNAL_TAB_ORDER = ['overview', 'log', 'tolerance', 'weight', 'hrt'] as const;
+const JOURNAL_TAB_ORDER = ['overview', 'log', 'tolerance', 'weight'] as const;
 const JOURNAL_TABS = [
     { id: 'overview', label: 'Overview' },
     { id: 'log', label: 'Log' },
     { id: 'tolerance', label: 'Tolerance' },
     { id: 'weight', label: 'Weight' },
-    { id: 'hrt', label: 'HRT' },
 ] as const;
 
 function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: Map<string, IndexEntry>; view?: JournalView }) {
@@ -583,8 +581,6 @@ function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: 
     // place: true, or the id of the one to open on (a liquid the form offered).
     const [product, setProduct] = useState<boolean | string>(false);
     const [onlyStarred, setOnlyStarred] = useState(false);
-    const hrtOn = useFeature('hrt');
-    const [hrtAdding, setHrtAdding] = useState(false);
     const [matrix, setMatrix] = useState<ComboMatrix>();
     useEffect(() => {
         document.title = tr('Journal');
@@ -660,13 +656,7 @@ function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: 
                                 {tr('Favourites')}
                             </button>
                         )}
-                        {view === 'hrt' && hrtOn && (
-                            <button type="button" className={`${hrtAdding ? headerAction : headerActionAccent} tap-target`} aria-expanded={hrtAdding} onClick={() => setHrtAdding(a => !a)}>
-                                {hrtAdding ? <Close size={16} /> : <Plus size={16} />}
-                                {hrtAdding ? tr('Close') : tr('Log')}
-                            </button>
-                        )}
-                        {view !== 'weight' && view !== 'hrt' && (
+                        {view !== 'weight' && (
                             <button
                                 type="button"
                                 className={`${adding ? headerAction : headerActionAccent} tap-target`}
@@ -688,7 +678,7 @@ function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: 
                     like Settings': a strip across the column, straight under
                     the title, that the form opening below never moves. */}
                 <Tabs
-                    tabs={JOURNAL_TABS.filter(x => x.id !== 'hrt' || hrtOn || view === 'hrt').map(x => ({ ...x, label: tr(x.label, undefined, x.id === 'log' || x.id === 'overview' ? 'tab' : undefined) }))}
+                    tabs={JOURNAL_TABS.map(x => ({ ...x, label: tr(x.label, undefined, x.id === 'log' || x.id === 'overview' ? 'tab' : undefined) }))}
                     value={tab}
                     onChange={v => go(v === 'overview' ? { page: 'journal' } : { page: 'journal', view: v }, { replace: true })}
                     className="mb-6"
@@ -736,9 +726,7 @@ function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: 
                 </div>
 
                 <div key={tab} className={anim}>
-                    {view === 'hrt' ? (
-                        <HrtLog now={now} adding={hrtAdding} setAdding={setHrtAdding} />
-                    ) : view === 'weight' ? (
+                    {view === 'weight' ? (
                         <WeightLog />
                     ) : view === 'tolerance' ? (
                         <TolerancePanel byId={byId} now={now} names={x => nameOf(x, data.ingestions, byId)} since={since} />
@@ -1456,7 +1444,7 @@ function Stats({ byId, now }: { byId: Map<string, IndexEntry>; now: number }) {
                 <p className={`text-sm ${muted}`}>{tr('Nothing logged in this period.')}</p>
             )}
 
-            {(data.ingestions.length > 0 || (data.hrt?.doses.length ?? 0) > 0) && <SummaryCopy byId={byId} now={now} />}
+            {data.ingestions.length > 0 && <SummaryCopy byId={byId} now={now} />}
 
             <OverviewWeight range={range} />
         </div>

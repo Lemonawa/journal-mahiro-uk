@@ -3,9 +3,7 @@ import { useJournal } from '../lib/journal';
 import { doseText, fmtDose, unitText, nameOf as shownName, type IndexEntry } from '../lib/data';
 import { roaName, tr } from '../lib/i18n';
 import { toast } from '../lib/eggs';
-import { useFeature } from '../lib/features';
 import { summaryComma, summaryText } from '../lib/summary';
-import { amountOf, drugName, routeName, unitName } from './HrtLog';
 import Switch from './Switch';
 import { Copy } from './icons';
 
@@ -18,7 +16,6 @@ const SPANS = [7, 30] as const;
 
 export function SummaryCopy({ byId, now }: { byId: Map<string, IndexEntry>; now: number }) {
     const { data } = useJournal();
-    const hrtOn = useFeature('hrt');
     const [words, setWords] = useState(false);
     // The text of the stretch that couldn't be put on the clipboard, shown to be selected by hand.
     const [shown, setShown] = useState<string>();
@@ -33,12 +30,6 @@ export function SummaryCopy({ byId, now }: { byId: Map<string, IndexEntry>; now:
             name,
             dose: i => `${name(i)} ${doseText(i)}${i.route ? `${c}${roaName(i.route)}` : ''}`,
             sum: (total, unit) => `${fmtDose(total)} ${unitText(unit)}`,
-            ...(hrtOn
-                ? {
-                      hrtDose: d => `${drugName(d.ester)} ${amountOf(d)}${c}${routeName(d.route)}`,
-                      hrtLab: l => `${l.unit === 'pg/ml' || l.unit === 'pmol/l' ? 'E2' : 'T'} ${String(Number(l.concValue.toFixed(3)))} ${unitName(l.unit)}`,
-                  }
-                : {}),
         });
     };
 

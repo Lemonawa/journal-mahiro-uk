@@ -71,22 +71,6 @@ test('amounts in different units or by different ways are not added up', () => {
     assert.ok(text.includes('X, 1 dose\n'));
 });
 
-test('HRT doses and blood tests are in it only when HRT is on', () => {
-    const d: JournalData = {
-        ...emptyJournal(),
-        hrt: {
-            doses: [{ id: 'h1', route: 'injection', timeH: (now - DAY) / H, doseMG: 5, ester: 'EV', extras: {} } as never],
-            labs: [{ id: 'l1', timeH: (now - 3 * H) / H, concValue: 120, unit: 'pg/ml' }],
-            plan: [],
-            supplies: [],
-        },
-    };
-    assert.match(summaryText(d, opts()), /Nothing was logged in these days\./);
-    const text = summaryText(d, opts({ hrtDose: x => `EV ${x.doseMG} mg`, hrtLab: l => `E2 ${l.concValue}` }));
-    assert.match(text, /Day 6, \w+\n\d\d:\d\d HRT, EV 5 mg\n/);
-    assert.match(text, /Blood test, E2 120\n/);
-});
-
 test('with nothing in the days, it says so', () => {
     assert.match(summaryText(emptyJournal(), opts()), /Nothing was logged in these days\.\n$/);
 });
