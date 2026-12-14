@@ -12,6 +12,13 @@ import PixelLights from './PixelLights';
  */
 export const PAGE_COLUMN = 'mx-auto w-full max-w-2xl px-6 md:px-8';
 
+/**
+ * The journal's own column: half as wide again as PAGE_COLUMN, for its charts
+ * and cards rather than reading. On a phone or a narrow window the two are
+ * the same, the full width less the padding.
+ */
+export const WIDE_COLUMN = 'mx-auto w-full max-w-[60rem] px-6 md:px-8';
+
 /** A text button for the right side of a PageHeader (Select, Edit…): a capsule, its icon close to its words. */
 export const headerAction =
     'inline-flex h-8 items-center gap-1 px-2.5 text-sm font-medium rounded-full hover:bg-[var(--surface-hover)]';

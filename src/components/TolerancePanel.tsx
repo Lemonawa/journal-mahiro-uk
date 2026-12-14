@@ -58,7 +58,7 @@ function LevelCalendar({ steps, tol, times, now }: { steps: Step[]; tol: Tol; ti
     midnight.setHours(0, 0, 0, 0);
     const startOf = (d: number) => midnight.getTime() + (d - today) * DAY;
     return (
-        <div dir="ltr" className="grid gap-1" style={{ gridTemplateColumns: `repeat(${WEEKS}, minmax(0, 1fr))` }} role="img" aria-label={tr('Estimated tolerance day by day, ten weeks back and two ahead')}>
+        <div dir="ltr" className="grid max-w-[38rem] gap-1" style={{ gridTemplateColumns: `repeat(${WEEKS}, minmax(0, 1fr))` }} role="img" aria-label={tr('Estimated tolerance day by day, ten weeks back and two ahead')}>
             {Array.from({ length: WEEKS }, (_, w) => {
                 const monday = new Date(startOf(first + w * 7) + DAY / 2);
                 const sunday = new Date(startOf(first + w * 7 + 6) + DAY / 2);

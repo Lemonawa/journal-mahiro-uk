@@ -40,7 +40,7 @@ import { ShareNight } from '../components/ShareNight';
 import { ProductForm } from '../components/ProductForm';
 import { LimitEditor, ParacetamolLine, PatternNotes } from '../components/JournalNotes';
 import { Link } from '../components/Link';
-import PageHeader, { PAGE_COLUMN, headerAction, headerActionAccent } from '../components/PageHeader';
+import PageHeader, { PAGE_COLUMN, WIDE_COLUMN, headerAction, headerActionAccent } from '../components/PageHeader';
 import Segmented from '../components/Segmented';
 import Tabs, { useSwitchAnimation } from '../components/Tabs';
 import { StackedBars, type Bucket } from '../components/StackedBars';
@@ -645,6 +645,7 @@ function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: 
             <PageHeader
                 title={tr('Journal')}
                 backTo={fromLink}
+                columnClassName={WIDE_COLUMN}
                 subtitle={count ? (count === 1 ? tr('1 session') : tr('{0} sessions', { 0: count })) : account ? tr('Synced with your account') : tr('Only on this device')}
                 actions={
                     <>
@@ -676,7 +677,7 @@ function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: 
                     </>
                 }
             />
-            <div className={`${PAGE_COLUMN} mt-3 pb-10`}>
+            <div className={`${WIDE_COLUMN} mt-3 pb-10`}>
                 {/* Log and Stats are two panels of the page, so they are tabs
                     like Settings': a strip across the column, straight under
                     the title, that the form opening below never moves. */}
@@ -1400,12 +1401,14 @@ function Stats({ byId, now }: { byId: Map<string, IndexEntry>; now: number }) {
             </section>
 
             {rows.length ? (
-                <section>
-                    {/* A card a substance, two to a row: when it was last used,
-                        its sessions as a number and as a dot a chart column,
-                        and how tolerant it leaves you now as a ring. */}
+                <section className="@container">
+                    {/* A card a substance, two to a row, or three where the
+                        column has room for them at about the same size: when
+                        it was last used, its sessions as a number and as a dot
+                        a chart column, and how tolerant it leaves you now as a
+                        ring. */}
                     <h2 className="group-heading mb-2">{tr('Substances')}</h2>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-2 @min-[48rem]:grid-cols-3">
                         {rows.map(([k, r]) => {
                             const n = b ? countIn(k, b) : r.sessions;
                             const lvl = tolOf(k);
