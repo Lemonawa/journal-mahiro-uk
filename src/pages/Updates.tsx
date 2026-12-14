@@ -16,7 +16,7 @@ interface Day {
 const days = (): Day[] => [
     {
         date: '2026-12-14',
-        lines: [tr('On a wide screen, the journal is wider, and Overview shows the substance cards three to a row.')],
+        lines: [tr('On a wide screen, the journal is wider, and Overview shows the substance cards three to a row.'), tr('On a wide screen, the Tolerance tab lists the substances on the left and shows the one you pick on the right, and its percentage appears once.')],
     },
     {
         date: '2026-12-13',

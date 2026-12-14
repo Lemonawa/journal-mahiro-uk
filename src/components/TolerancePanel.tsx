@@ -207,159 +207,175 @@ export function TolerancePanel({
     ];
 
     return (
-        <div>
-            {/* Every ingredient's level side by side, and the way to choose one. */}
-            {rows.length > 1 && (
-                <div className="mb-8 flex flex-col" role="tablist" aria-label={tr('Substance')}>
+        <div className="@container">
+            {/* From 46rem across, two columns: the ingredients on the left as
+                the way to choose one, and the chosen one's detail on the
+                right, so neither the bars nor the scale stretch across the
+                whole page. Narrower, the list sits above the detail as it
+                always has. The list's bars carry no number: the chosen one's
+                is the large one in the detail, and each bar says its own to
+                a screen reader. */}
+            <div className="@min-[46rem]:grid @min-[46rem]:grid-cols-[13rem_minmax(0,1fr)] @min-[46rem]:items-start @min-[46rem]:gap-10">
+                {/* Every ingredient's level side by side, and the way to choose one. */}
+                <div className={`mb-8 flex-col @min-[46rem]:mb-0 @min-[46rem]:gap-1 ${rows.length > 1 ? 'flex' : 'hidden @min-[46rem]:flex'}`} role="tablist" aria-label={tr('Substance')}>
                     {rows.map(x => {
                         const sel = x.id === r.id;
+                        const xPct = Math.round(x.level * 100);
                         return (
-                            <button key={x.id} type="button" role="tab" aria-selected={sel} onClick={() => setPicked(x.id)} className="tap-target flex items-center gap-3 py-2 text-start">
-                                <span className={`w-20 shrink-0 truncate text-sm transition-colors duration-500 ${sel ? `font-medium ${on}` : muted}`}>{names(x.id)}</span>
-                                <span className="relative h-2.5 flex-1 overflow-hidden rounded-full bg-[var(--surface-muted)]">
-                                    <span className="absolute inset-y-0 start-0 rounded-full transition-opacity duration-500" style={{ width: `${Math.round(x.level * 100)}%`, background: zoneOf(x.level * 100).color, opacity: sel ? 1 : 0.5 }} />
-                                </span>
-                                <span className={`w-10 shrink-0 text-end text-sm tabular-nums transition-colors duration-500 ${sel ? on : muted}`}><Roll text={`${Math.round(x.level * 100)}%`} />
+                            <button
+                                key={x.id}
+                                type="button"
+                                role="tab"
+                                aria-selected={sel}
+                                aria-label={`${names(x.id)} ${xPct}%`}
+                                onClick={() => setPicked(x.id)}
+                                className={`tap-target flex items-center gap-3 py-2 text-start transition-colors duration-300 @min-[46rem]:flex-col @min-[46rem]:items-stretch @min-[46rem]:gap-2.5 @min-[46rem]:rounded-[14px] @min-[46rem]:px-3.5 @min-[46rem]:py-3 ${sel ? '@min-[46rem]:bg-[var(--surface-muted)]' : '@min-[46rem]:hover:bg-[var(--surface-hover)]'}`}
+                            >
+                                <span className={`w-20 shrink-0 truncate text-sm transition-colors duration-500 @min-[46rem]:w-auto ${sel ? `font-medium ${on}` : muted}`}>{names(x.id)}</span>
+                                <span className={`relative h-2.5 flex-1 overflow-hidden rounded-full bg-[var(--surface-muted)] @min-[46rem]:flex-none ${sel ? '@min-[46rem]:bg-[var(--bg)]' : ''}`}>
+                                    <span className="absolute inset-y-0 start-0 rounded-full transition-opacity duration-500" style={{ width: `${xPct}%`, background: zoneOf(x.level * 100).color, opacity: sel ? 1 : 0.5 }} />
                                 </span>
                             </button>
                         );
                     })}
                 </div>
-            )}
 
-            <section className="mb-8">
-                <p className={`text-sm ${muted}`}>{tr('Estimated tolerance')}</p>
-                <div className="mt-3 flex items-baseline gap-2">
-                    <span className={`text-[44px] leading-none font-light tracking-tight tabular-nums ${on}`}>
-                        <Odometer value={Math.round(r.level * 100)} decimals={0} places={String(Math.round(r.level * 100)).length} bounce />
-                    </span>
-                    <span className={`text-sm ${muted}`}>%</span>
-                    {run > 0 && (
-                        <span className={`ms-auto whitespace-nowrap text-sm tabular-nums ${muted}`}>
-                            {tr('Streak')} <Roll className={on} text={run === 1 ? tr('1 day') : tr('{0} days', { 0: run })} />
-                        </span>
+                <div className="min-w-0">
+                    <section className="mb-8">
+                        <p className={`text-sm ${muted}`}>{tr('Estimated tolerance')}</p>
+                        <div className="mt-3 flex items-baseline gap-2">
+                            <span className={`text-[44px] leading-none font-light tracking-tight tabular-nums ${on}`}>
+                                <Odometer value={Math.round(r.level * 100)} decimals={0} places={String(Math.round(r.level * 100)).length} bounce />
+                            </span>
+                            <span className={`text-sm ${muted}`}>%</span>
+                            {run > 0 && (
+                                <span className={`ms-5 whitespace-nowrap text-sm tabular-nums ${muted}`}>
+                                    {tr('Streak')} <Roll className={on} text={run === 1 ? tr('1 day') : tr('{0} days', { 0: run })} />
+                                </span>
+                            )}
+                        </div>
+                        <div className="mt-7">
+                            <LevelRail linear value={level * 100} band={{ low: 50, high: 100 }} domain={[0, 100]} label={status} tone={zoneOf(pct).tone} zones={ZONES} />
+                        </div>
+                        <button
+                            type="button"
+                            className={`mt-3 inline-flex h-8 items-center gap-1 -ms-2.5 px-2.5 text-xs font-medium rounded-full ${muted} hover:bg-[var(--surface-hover)]`}
+                            aria-expanded={what}
+                            aria-controls={whatId}
+                            onClick={() => setWhat(o => !o)}
+                        >
+                            {tr('What tolerance means')}
+                            <ChevronDown size={14} className={`chev ${what ? 'rotate-180' : ''}`} />
+                        </button>
+                        <div className="disclosure" data-open={what} id={whatId} {...(what ? {} : { inert: '' })}>
+                            <div className="disclosure-inner">
+                                <ul className={`pt-1 pb-1 space-y-2 text-sm leading-relaxed ${on}`}>
+                                    <li>{tr('Tolerance is a reduced response to the same dose after repeated or continued exposure to a substance, so that a higher dose is needed for the original effect. It arises from pharmacodynamic adaptation, such as receptor downregulation and desensitisation, and from pharmacokinetic adaptation, such as induction of metabolising enzymes.')}</li>
+                                    <li>{tr('The higher the tolerance, the weaker the effect of a given dose and the larger the dose needed for the original effect. The lower the tolerance, the more sensitive the body is to the substance and the closer the effect of a given dose is to that of first use.')}</li>
+                                    <li>{tr('Tolerance does not develop at the same rate for every effect. Tolerance to the subjective effects may not be matched by tolerance to the toxic ones, so raising the dose narrows the margin of safety.')}</li>
+                                    <li>{tr('Tolerance recedes with abstinence, after which the previous dose can cause an overdose.')}</li>
+                                    <li>{tr('The percentage here is an estimate derived from published data, where 0% denotes no tolerance and 100% full tolerance. It is not an individual measurement.')}</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section className="mb-9 border-t-(length:--hairline) border-[var(--border)] pt-6">
+                        <div className="flex items-center justify-between gap-3">
+                            <h2 className={`text-base font-medium ${on}`}>{tr('Tolerance (predicted)')}</h2>
+                            <div role="group" aria-label={tr('How far back')} className="inline-flex shrink-0 gap-0.5">
+                                {RANGES.map(o => (
+                                    <button
+                                        key={o.id}
+                                        type="button"
+                                        aria-pressed={o.id === range}
+                                        onClick={() => setRange(o.id)}
+                                        className={`h-7 rounded-full px-3 text-xs font-medium tabular-nums transition-colors ${o.id === range ? 'bg-[var(--surface-muted)] text-[var(--text)]' : muted}`}
+                                    >
+                                        {o.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                        <div className="mt-3">
+                            <HrtChart
+                                glide
+                                morph
+                                past={past}
+                                ahead={ahead}
+                                labs={[]}
+                                band={{ low: 50, high: 100 }}
+                                unit="%"
+                                decimals={0}
+                                now={now}
+                                from={from}
+                                to={to}
+                                max={100}
+                                zones={ZONES}
+                                aheadNote={tr('if nothing more is taken')}
+                                label={tr('Estimated tolerance over time; press and slide along it to read it')}
+                            />
+                        </div>
+                    </section>
+
+                    {r.level > 0 && (
+                        <section className="mb-9">
+                            <h2 className={`mb-4 text-base font-medium ${on}`}>{tr('Recovery')}</h2>
+                            <Recovery level={Math.max(0.005, level)} tol={r.tol} from={now} now={now} />
+                        </section>
                     )}
-                </div>
-                <div className="mt-7">
-                    <LevelRail linear value={level * 100} band={{ low: 50, high: 100 }} domain={[0, 100]} label={status} tone={zoneOf(pct).tone} zones={ZONES} />
-                </div>
-                <button
-                    type="button"
-                    className={`mt-3 inline-flex h-8 items-center gap-1 -ms-2.5 px-2.5 text-xs font-medium rounded-full ${muted} hover:bg-[var(--surface-hover)]`}
-                    aria-expanded={what}
-                    aria-controls={whatId}
-                    onClick={() => setWhat(o => !o)}
-                >
-                    {tr('What tolerance means')}
-                    <ChevronDown size={14} className={`chev ${what ? 'rotate-180' : ''}`} />
-                </button>
-                <div className="disclosure" data-open={what} id={whatId} {...(what ? {} : { inert: '' })}>
-                    <div className="disclosure-inner">
-                        <ul className={`pt-1 pb-1 space-y-2 text-sm leading-relaxed ${on}`}>
-                            <li>{tr('Tolerance is a reduced response to the same dose after repeated or continued exposure to a substance, so that a higher dose is needed for the original effect. It arises from pharmacodynamic adaptation, such as receptor downregulation and desensitisation, and from pharmacokinetic adaptation, such as induction of metabolising enzymes.')}</li>
-                            <li>{tr('The higher the tolerance, the weaker the effect of a given dose and the larger the dose needed for the original effect. The lower the tolerance, the more sensitive the body is to the substance and the closer the effect of a given dose is to that of first use.')}</li>
-                            <li>{tr('Tolerance does not develop at the same rate for every effect. Tolerance to the subjective effects may not be matched by tolerance to the toxic ones, so raising the dose narrows the margin of safety.')}</li>
-                            <li>{tr('Tolerance recedes with abstinence, after which the previous dose can cause an overdose.')}</li>
-                            <li>{tr('The percentage here is an estimate derived from published data, where 0% denotes no tolerance and 100% full tolerance. It is not an individual measurement.')}</li>
-                        </ul>
-                    </div>
-                </div>
-            </section>
 
-            <section className="mb-9 border-t-(length:--hairline) border-[var(--border)] pt-6">
-                <div className="flex items-center justify-between gap-3">
-                    <h2 className={`text-base font-medium ${on}`}>{tr('Tolerance (predicted)')}</h2>
-                    <div role="group" aria-label={tr('How far back')} className="inline-flex shrink-0 gap-0.5">
-                        {RANGES.map(o => (
-                            <button
-                                key={o.id}
-                                type="button"
-                                aria-pressed={o.id === range}
-                                onClick={() => setRange(o.id)}
-                                className={`h-7 rounded-full px-3 text-xs font-medium tabular-nums transition-colors ${o.id === range ? 'bg-[var(--surface-muted)] text-[var(--text)]' : muted}`}
-                            >
-                                {o.label}
-                            </button>
+                    <section className="mb-9 border-t-(length:--hairline) border-[var(--border)]">
+                        {facts.map(([k, v]) => (
+                            <div key={k} className="flex items-center justify-between gap-4 border-b-(length:--hairline) border-[var(--border)] py-4">
+                                <span className={`text-sm ${on}`}>{k}</span>
+                                <Roll className={`text-end text-sm tabular-nums ${muted}`} text={v} />
+                            </div>
                         ))}
-                    </div>
-                </div>
-                <div className="mt-3">
-                    <HrtChart
-                        glide
-                        morph
-                        past={past}
-                        ahead={ahead}
-                        labs={[]}
-                        band={{ low: 50, high: 100 }}
-                        unit="%"
-                        decimals={0}
-                        now={now}
-                        from={from}
-                        to={to}
-                        max={100}
-                        zones={ZONES}
-                        aheadNote={tr('if nothing more is taken')}
-                        label={tr('Estimated tolerance over time; press and slide along it to read it')}
-                    />
-                </div>
-            </section>
+                    </section>
 
-            {r.level > 0 && (
-                <section className="mb-9">
-                    <h2 className={`mb-4 text-base font-medium ${on}`}>{tr('Recovery')}</h2>
-                    <Recovery level={Math.max(0.005, level)} tol={r.tol} from={now} now={now} />
-                </section>
-            )}
+                    <section className="mb-9">
+                        <h2 className={`mb-4 text-base font-medium ${on}`}>{tr('Calendar')}</h2>
+                        <LevelCalendar steps={r.steps} tol={r.tol} times={r.times} now={now} />
+                    </section>
 
-            <section className="mb-9 border-t-(length:--hairline) border-[var(--border)]">
-                {facts.map(([k, v]) => (
-                    <div key={k} className="flex items-center justify-between gap-4 border-b-(length:--hairline) border-[var(--border)] py-4">
-                        <span className={`text-sm ${on}`}>{k}</span>
-                        <Roll className={`text-end text-sm tabular-nums ${muted}`} text={v} />
-                    </div>
-                ))}
-            </section>
-
-            <section className="mb-9">
-                <h2 className={`mb-4 text-base font-medium ${on}`}>{tr('Calendar')}</h2>
-                <LevelCalendar steps={r.steps} tol={r.tol} times={r.times} now={now} />
-            </section>
-
-            {(buildText || halfText || resetText || cross.length > 0) && (
-                <section className="mb-4">
-                    <h2 className={`mb-1 text-base font-medium ${on}`}>{tr('Reference')}</h2>
-                    <dl>
-                        {buildText && (
-                            <div className="fact-row">
-                                <dt>{tr('Builds up')}</dt>
-                                <dd>{cap(dataText(buildText))}</dd>
-                            </div>
-                        )}
-                        {halfText && (
-                            <div className="fact-row">
-                                <dt>{tr('Down to half')}</dt>
-                                <dd>{after(halfText)}</dd>
-                            </div>
-                        )}
-                        {resetText && (
-                            <div className="fact-row">
-                                <dt>{tr('Back to normal')}</dt>
-                                <dd>{after(resetText)}</dd>
-                            </div>
-                        )}
-                        {cross.length > 0 && (
-                            <div className="fact-row">
-                                <dt>{tr('Also lowers the effect of')}</dt>
-                                <dd>{cross.map(dataText).join(tr(', '))}</dd>
-                            </div>
-                        )}
-                    </dl>
-                    {r.tol.build === null && (
-                        <p className={`mt-3 text-xs ${muted}`}>{tr('No build-up time in the data: {0} days assumed.', { 0: ASSUMED_BUILD })}</p>
+                    {(buildText || halfText || resetText || cross.length > 0) && (
+                        <section className="mb-4">
+                            <h2 className={`mb-1 text-base font-medium ${on}`}>{tr('Reference')}</h2>
+                            <dl>
+                                {buildText && (
+                                    <div className="fact-row">
+                                        <dt>{tr('Builds up')}</dt>
+                                        <dd>{cap(dataText(buildText))}</dd>
+                                    </div>
+                                )}
+                                {halfText && (
+                                    <div className="fact-row">
+                                        <dt>{tr('Down to half')}</dt>
+                                        <dd>{after(halfText)}</dd>
+                                    </div>
+                                )}
+                                {resetText && (
+                                    <div className="fact-row">
+                                        <dt>{tr('Back to normal')}</dt>
+                                        <dd>{after(resetText)}</dd>
+                                    </div>
+                                )}
+                                {cross.length > 0 && (
+                                    <div className="fact-row">
+                                        <dt>{tr('Also lowers the effect of')}</dt>
+                                        <dd>{cross.map(dataText).join(tr(', '))}</dd>
+                                    </div>
+                                )}
+                            </dl>
+                            {r.tol.build === null && (
+                                <p className={`mt-3 text-xs ${muted}`}>{tr('No build-up time in the data: {0} days assumed.', { 0: ASSUMED_BUILD })}</p>
+                            )}
+                        </section>
                     )}
-                </section>
-            )}
-            {unknown.length > 0 && <p className={`mt-6 text-xs ${muted}`}>{tr('No tolerance is documented for {0}.', { 0: phraseList(unknown.map(names)) })}</p>}
+                    {unknown.length > 0 && <p className={`mt-6 text-xs ${muted}`}>{tr('No tolerance is documented for {0}.', { 0: phraseList(unknown.map(names)) })}</p>}
+                </div>
+            </div>
         </div>
     );
 }

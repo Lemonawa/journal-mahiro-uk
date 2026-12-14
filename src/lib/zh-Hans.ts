@@ -2528,6 +2528,7 @@ const zh: Record<string, string> = {
     'A tab in the journal for blood levels of psychiatric medicines measured by a laboratory, such as lithium, valproic acid or clozapine. Each result is shown against the therapeutic reference range of the AGNP consensus guidelines.': '日志中的一个分页，记录实验室测得的精神科药物血药浓度，如锂盐、丙戊酸或氯氮平，每次结果均与 AGNP 共识指南的治疗参考范围对照',
     'A new Drug levels tab in the journal keeps the blood level results of psychiatric medicines, such as lithium, valproic acid or clozapine, and shows each one against the reference range of the AGNP consensus guidelines. Turn it on in Settings, Features.': '日志新增“血药浓度”分页，记录锂盐、丙戊酸、氯氮平等精神科药物的血药浓度检验结果，并将每次结果与 AGNP 共识指南的参考范围对照，可在设置的功能中开启',
     'On a wide screen, the journal is wider, and Overview shows the substance cards three to a row.': '在宽屏幕上，日志页变宽了，概览里的物质卡片改为每行三张',
+    'On a wide screen, the Tolerance tab lists the substances on the left and shows the one you pick on the right, and its percentage appears once.': '在宽屏幕上，耐受性页左边列出物质，右边显示选中的那一个，百分比只出现一次',
 };
 
 export default zh;
