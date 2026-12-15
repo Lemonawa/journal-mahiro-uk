@@ -7,9 +7,10 @@ import type { ViewMove } from '../motion/viewMove';
 export function Link({
     to,
     move,
+    replace,
     onClick,
     ...rest
-}: { to: Route; move?: ViewMove } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>) {
+}: { to: Route; move?: ViewMove; replace?: boolean } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>) {
     return (
         <a
             {...rest}
@@ -18,7 +19,7 @@ export function Link({
                 onClick?.(e);
                 if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
                 e.preventDefault();
-                go(to, { move });
+                go(to, { move, replace });
             }}
         />
     );

@@ -1,5 +1,6 @@
 import { Roll } from '../components/RollText';
 import Smooth from '../components/Smooth';
+import { useSplit } from '../hooks/useWide';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { sessionEnd, sessionOver } from '../lib/advice';
 import { loadCombos, loadDetail, type ComboMatrix, type Detail, type IndexEntry, convertAmount, doseText, fmtDose, unitText, nameOf as shownName } from '../lib/data';
@@ -41,7 +42,7 @@ import { ShareNight } from '../components/ShareNight';
 import { ProductForm } from '../components/ProductForm';
 import { LimitEditor, ParacetamolLine, PatternNotes } from '../components/JournalNotes';
 import { Link } from '../components/Link';
-import PageHeader, { PAGE_COLUMN, WIDE_COLUMN, headerAction, headerActionAccent } from '../components/PageHeader';
+import PageHeader, { WIDE_COLUMN, headerAction, headerActionAccent } from '../components/PageHeader';
 import Segmented from '../components/Segmented';
 import Tabs, { useSwitchAnimation } from '../components/Tabs';
 import { StackedBars, type Bucket } from '../components/StackedBars';
@@ -450,7 +451,10 @@ export const substancesOf = (s: Session) => [...new Set(s.ingestions.map(i => i.
 const nameOf = (x: string, s: Session | Ingestion[], byId: Map<string, IndexEntry>) =>
     (byId.get(x) && shownName(byId.get(x)!)) ?? (Array.isArray(s) ? s : s.ingestions).find(i => i.substance === x)?.name ?? x;
 
-function SessionRow({ s, data, byId, now }: { s: Session; data: JournalData; byId: Map<string, IndexEntry>; now?: number }) {
+function SessionRow({ s, data, byId, now, selected }: { s: Session; data: JournalData; byId: Map<string, IndexEntry>; now?: number; selected?: boolean }) {
+    // Side by side, a session opens beside the list rather than sliding in
+    // over it, and choosing another replaces it rather than stacking up.
+    const split = useSplit();
     const meta = data.meta?.[s.id] ?? {};
     const subs = substancesOf(s);
     const what = andList(subs.map(x => nameOf(x, s, byId)));
@@ -462,7 +466,10 @@ function SessionRow({ s, data, byId, now }: { s: Session; data: JournalData; byI
     return (
         <Link
             to={{ page: 'journal', session: s.id }}
-            className={`w-full min-h-16 flex items-center gap-3 py-3 text-start no-underline ${rowBleed}`}
+            move={split ? 'none' : undefined}
+            replace={split && selected !== undefined}
+            aria-current={selected ? 'page' : undefined}
+            className={`w-full min-h-16 flex items-center gap-3 py-3 text-start no-underline ${rowBleed} ${selected ? '!bg-[var(--surface-muted)]' : ''}`}
             style={{ '--divider-inset': '2.75rem' } as CSSProperties}
         >
             <SessionMark colors={subs.map(x => colorOf(data, x))} />
@@ -557,7 +564,7 @@ export function Journal({
     substance?: string;
 }) {
     if (substance) return <SubstanceHistory id={substance} byId={byId} />;
-    if (session) return <SessionPage id={session} index={index} byId={byId} />;
+    if (session) return <SessionSplit id={session} index={index} byId={byId} />;
     return <JournalHome index={index} byId={byId} view={view} />;
 }
 
@@ -816,7 +823,46 @@ function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: 
 
 /* ── one session ────────────────────────────────────────────────────── */
 
-function SessionPage({ id, index, byId }: { id: string; index: IndexEntry[] | null; byId: Map<string, IndexEntry> }) {
+/** A session's page. With room for both, the journal's sessions stay in a
+ *  column beside it, the open one marked, so another is one tap away. */
+function SessionSplit({ id, index, byId }: { id: string; index: IndexEntry[] | null; byId: Map<string, IndexEntry> }) {
+    const split = useSplit();
+    const { data } = useJournal();
+    const sessions = useMemo(() => sessionsOf(data.ingestions), [data.ingestions]);
+    const open = sessions.find(x => x.id === id || x.ingestions.some(i => i.id === id))?.id;
+    const list = useRef<HTMLDivElement>(null);
+    // The open one in view when the column first shows, without moving the page.
+    useEffect(() => {
+        if (!split) return;
+        const el = list.current?.querySelector<HTMLElement>('[aria-current="page"]');
+        const box = list.current;
+        if (el && box && (el.offsetTop < box.scrollTop || el.offsetTop + el.offsetHeight > box.scrollTop + box.clientHeight))
+            box.scrollTop = el.offsetTop - box.clientHeight / 3;
+    }, [split]);
+    if (!split) return <SessionPage id={id} index={index} byId={byId} />;
+    // Both inside the journal's own column, so its edges stay where Overview's are.
+    return (
+        <div className={`${WIDE_COLUMN} flex items-start gap-8`}>
+            <nav
+                ref={list}
+                aria-label={tr('Sessions')}
+                className="sticky top-0 h-[100dvh] w-[17rem] shrink-0 overflow-y-auto scrollbar-hide border-e-(length:--hairline) border-[var(--border)] pe-4 pt-6 pb-10"
+            >
+                <h2 className="group-heading mb-1">{tr('Sessions')}</h2>
+                <div className="settings-section">
+                    {sessions.map(x => (
+                        <SessionRow key={x.id} s={x} data={data} byId={byId} selected={x.id === open} />
+                    ))}
+                </div>
+            </nav>
+            <div className="min-w-0 flex-1">
+                <SessionPage id={id} index={index} byId={byId} column="w-full" />
+            </div>
+        </div>
+    );
+}
+
+function SessionPage({ id, index, byId, column = WIDE_COLUMN }: { id: string; index: IndexEntry[] | null; byId: Map<string, IndexEntry>; column?: string }) {
     const { data, add, setMeta } = useJournal();
     const saveDose = useSaveDose();
     const nowOn = useFeature('now');
@@ -871,8 +917,8 @@ function SessionPage({ id, index, byId }: { id: string; index: IndexEntry[] | nu
     if (!s)
         return (
             <>
-                <PageHeader title={tr('Session')} backTo />
-                <div className={`${PAGE_COLUMN} py-8 text-sm ${muted}`}>{tr('This session no longer exists.')}</div>
+                <PageHeader title={tr('Session')} backTo columnClassName={column} />
+                <div className={`${column} py-8 text-sm ${muted}`}>{tr('This session no longer exists.')}</div>
             </>
         );
 
@@ -972,6 +1018,7 @@ function SessionPage({ id, index, byId }: { id: string; index: IndexEntry[] | nu
     return (
         <div className="md:pb-32">
             <PageHeader
+                columnClassName={column}
                 title={meta.title || dayLabel(s.start)}
                 subtitle={`${meta.title ? `${shortDate(s.start)}, ` : ''}${clock(s.start)}${s.end - s.start > 60_000 ? `–${clock(s.end)}` : ''}`}
                 backTo
@@ -1005,7 +1052,7 @@ function SessionPage({ id, index, byId }: { id: string; index: IndexEntry[] | nu
                     </>
                 }
             />
-            <div className={`${PAGE_COLUMN} pb-10`}>
+            <div className={`${column} pb-10`}>
                 <div className="disclosure disclosure-bleed" data-open={adding} {...(adding ? {} : { inert: '' })}>
                     <div className="disclosure-inner">
                         {adding && product && (
@@ -1514,6 +1561,7 @@ function SubstanceHistory({ id, byId }: { id: string; byId: Map<string, IndexEnt
     return (
         <div className="md:pb-32">
             <PageHeader
+                columnClassName={WIDE_COLUMN}
                 title={name}
                 subtitle={doses.length === 1 ? tr('1 dose') : tr('{0} doses', { 0: doses.length })}
                 backTo
@@ -1526,7 +1574,7 @@ function SubstanceHistory({ id, byId }: { id: string; byId: Map<string, IndexEnt
                     ) : undefined
                 }
             />
-            <div className={`${PAGE_COLUMN} pb-10`}>
+            <div className={`${WIDE_COLUMN} pb-10`}>
                 {doses.length === 0 ? (
                     <>
                         <p className={`text-sm ${muted} mb-8`}>{tr('Nothing logged for {0}.', { 0: name })}</p>

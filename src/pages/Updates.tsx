@@ -16,7 +16,7 @@ interface Day {
 const days = (): Day[] => [
     {
         date: '2026-12-15',
-        lines: [tr('In Chinese, the doses of a controlled substance can be shown after ticking a disclaimer on its page, and hidden again in Settings.'), tr('Whatever moves or changes size across the site now settles on one smooth, slowing curve: tab underlines and range chips, switches, folds and the sidebar. Lists that change, such as the log between list, calendar and map, and search results, ease to their new height instead of jumping.'), tr('On a narrow phone, the times under Duration and the reading over its chart no longer run past the edge of the screen.')],
+        lines: [tr('On an iPad held sideways or a computer, a session opens beside the list of sessions, and the session page and a substance’s history are as wide as the rest of the journal.'), tr('In Chinese, the doses of a controlled substance can be shown after ticking a disclaimer on its page, and hidden again in Settings.'), tr('Whatever moves or changes size across the site now settles on one smooth, slowing curve: tab underlines and range chips, switches, folds and the sidebar. Lists that change, such as the log between list, calendar and map, and search results, ease to their new height instead of jumping.'), tr('On a narrow phone, the times under Duration and the reading over its chart no longer run past the edge of the screen.')],
     },
     {
         date: '2026-12-14',
