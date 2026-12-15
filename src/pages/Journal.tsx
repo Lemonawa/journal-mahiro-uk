@@ -660,8 +660,29 @@ function JournalHome({ index, byId, view, selected }: { index: IndexEntry[] | nu
     );
     const tab = view ?? 'overview';
     const anim = useSwitchAnimation(tab, JOURNAL_TAB_ORDER);
+    // The Log as two panes ends flush with the bottom of the window: room
+    // left under it pushed the right pane up off its place at the page's end.
+    const paned = split && tab === 'log' && look === 'list' && previous.length > 0;
+    /* The heading's line carries how the sessions are shown, at its
+       end, drawn as one icon that opens out into the three. */
+    const sessionsHead = (
+        <div className="-mt-2 mb-1 flex items-center justify-between gap-3">
+            <h2 className="group-heading">{onlyStarred ? tr('Favourites') : tr('Sessions')}</h2>
+            <IconPick
+                label={tr('Show sessions as')}
+                options={[
+                    { id: 'list', glyph: 'list', label: tr('List') },
+                    { id: 'calendar', glyph: 'calendar', label: tr('Calendar', undefined, 'sessions') },
+                    { id: 'map', glyph: 'map', label: tr('Map') },
+                ]}
+                value={look}
+                onChange={setJournalLook}
+                className="-me-2 -my-2"
+            />
+        </div>
+    );
     return (
-        <div className="md:pb-32">
+        <div className={paned ? '' : 'md:pb-32'}>
             <PageHeader
                 title={tr('Journal')}
                 backTo={fromLink}
@@ -697,7 +718,7 @@ function JournalHome({ index, byId, view, selected }: { index: IndexEntry[] | nu
                     </>
                 }
             />
-            <div className={`${WIDE_COLUMN} mt-3 pb-10`}>
+            <div className={`${WIDE_COLUMN} mt-3 ${paned ? '' : 'pb-10'}`}>
                 {/* Log and Stats are two panels of the page, so they are tabs
                     like Settings': a strip across the column, straight under
                     the title, that the form opening below never moves. */}
@@ -705,7 +726,7 @@ function JournalHome({ index, byId, view, selected }: { index: IndexEntry[] | nu
                     tabs={JOURNAL_TABS.filter(x => x.id !== 'levels' || levelsOn || view === 'levels').map(x => ({ ...x, label: tr(x.label, undefined, x.id === 'log' || x.id === 'overview' ? 'tab' : undefined) }))}
                     value={tab}
                     onChange={v => go(v === 'overview' ? { page: 'journal' } : { page: 'journal', view: v }, { replace: true })}
-                    className="mb-6"
+                    className={paned ? 'mb-3' : 'mb-6'}
                 />
                 <div className="disclosure disclosure-bleed" data-open={adding} {...(adding ? {} : { inert: '' })}>
                     <div className="disclosure-inner">
@@ -781,25 +802,10 @@ function JournalHome({ index, byId, view, selected }: { index: IndexEntry[] | nu
                             <PatternNotes byId={byId} now={now} />
                             <KeepNote />
 
-                            {/* The heading's line carries how the sessions are shown, at its
-                                end, drawn as one icon that opens out into the three. */}
-                            <div className="-mt-2 mb-1 flex items-center justify-between gap-3">
-                                <h2 className="group-heading">{onlyStarred ? tr('Favourites') : tr('Sessions')}</h2>
-                                <IconPick
-                                    label={tr('Show sessions as')}
-                                    options={[
-                                        { id: 'list', glyph: 'list', label: tr('List') },
-                                        { id: 'calendar', glyph: 'calendar', label: tr('Calendar', undefined, 'sessions') },
-                                        { id: 'map', glyph: 'map', label: tr('Map') },
-                                    ]}
-                                    value={look}
-                                    onChange={setJournalLook}
-                                    className="-me-2 -my-2"
-                                />
-                            </div>
+                            {!paned && sessionsHead}
 
                             {split && look === 'list' && previous.length > 0 ? (
-                                <LogPanes years={years} heading={(k, y) => (k === 0 && (y === thisYear || years.size === 1) ? '' : String(y))} data={data} byId={byId} index={index} selected={selected} />
+                                <LogPanes head={sessionsHead} years={years} heading={(k, y) => (k === 0 && (y === thisYear || years.size === 1) ? '' : String(y))} data={data} byId={byId} index={index} selected={selected} />
                             ) : (
                             <Smooth>
                             {look === 'calendar' && previous.length > 0 ? (
@@ -846,6 +852,7 @@ function JournalHome({ index, byId, view, selected }: { index: IndexEntry[] | nu
  *  chosen row's fill glides to the next one chosen, and coming to the Log the
  *  list narrows from the whole column into its own, all on the spring. */
 function LogPanes({
+    head,
     years,
     heading,
     data,
@@ -853,6 +860,9 @@ function LogPanes({
     index,
     selected,
 }: {
+    /** The Sessions heading and its List, Calendar, Map pick, over the list
+     *  alone, so the chosen session starts level with it. */
+    head: React.ReactNode;
     years: Map<number, Session[]>;
     heading: (k: number, y: number) => string;
     data: JournalData;
@@ -879,9 +889,37 @@ function LogPanes({
         ro?.observe(box);
         return () => ro?.disconnect();
     }, [open, years]);
+    // The right pane runs from where it stands down to the bottom of the
+    // window, and no further: a whole window tall, its foot hung below the
+    // screen while the tabs were still in sight, and the end of a session
+    // couldn't be reached. It grows as the page scrolls up under the title.
+    const right = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        const pane = right.current;
+        const scroller = pane?.closest<HTMLElement>('.main-view');
+        if (!pane || !scroller) return;
+        const fit = () => {
+            const h = scroller.getBoundingClientRect().bottom - pane.getBoundingClientRect().top;
+            pane.style.height = `${Math.max(0, Math.round(h))}px`;
+        };
+        fit();
+        scroller.addEventListener('scroll', fit, { passive: true });
+        window.addEventListener('resize', fit);
+        // and when something above it opens or closes (the Log form).
+        const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+        const page = scroller.querySelector(':scope > .flex-1');
+        if (page) ro?.observe(page);
+        ro?.observe(scroller);
+        return () => {
+            scroller.removeEventListener('scroll', fit);
+            window.removeEventListener('resize', fit);
+            ro?.disconnect();
+        };
+    }, []);
     return (
         <div className="flex items-start">
-            <div ref={left} className="relative w-[19rem] shrink-0 pe-5">
+            <div ref={left} className="relative w-[19rem] shrink-0 pe-5 pb-16">
+                <div className="mt-2">{head}</div>
                 {fill && (
                     <div
                         aria-hidden="true"
@@ -900,7 +938,7 @@ function LogPanes({
                     </section>
                 ))}
             </div>
-            <div className="sticky top-[var(--page-bar-h,0px)] h-[calc(100dvh-var(--page-bar-h,0px))] min-w-0 flex-1 overflow-y-auto overscroll-contain scrollbar-hide border-s-(length:--hairline) border-[var(--border)]">
+            <div ref={right} className="sticky top-[var(--page-bar-h,0px)] h-[calc(100dvh-var(--page-bar-h,0px))] min-w-0 flex-1 overflow-y-auto overscroll-none scrollbar-hide border-s-(length:--hairline) border-[var(--border)]">
                 {open ? (
                     <SessionPage key={open} id={open} index={index} byId={byId} pane />
                 ) : (

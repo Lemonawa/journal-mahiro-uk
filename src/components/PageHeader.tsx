@@ -158,7 +158,7 @@ const PageHeader: React.FC<{
             >
                 {!inPane && <PixelSnow />}
                 {!inPane && <PixelLights />}
-                <div className={`${columnClassName} relative pt-4 pb-3`}>
+                <div className={`${columnClassName} relative ${inPane ? 'pt-1' : 'pt-4'} pb-3`}>
                     {/* The actions share the title's line, centred on it: set
                         against the whole block they floated between the title
                         and the line under it, level with neither. */}
