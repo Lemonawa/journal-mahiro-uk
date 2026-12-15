@@ -117,7 +117,10 @@ const PageHeader: React.FC<{
     backTo?: boolean;
     actions?: React.ReactNode;
     columnClassName?: string;
-}> = ({ title, subtitle, onBack: onBackProp, backTo, actions, columnClassName = PAGE_COLUMN }) => {
+    /** Inside a pane that scrolls on its own (the Log's chosen session): it
+     *  sticks to the pane, and leaves the page's height and lights alone. */
+    inPane?: boolean;
+}> = ({ title, subtitle, onBack: onBackProp, backTo, actions, columnClassName = PAGE_COLUMN, inPane }) => {
     const onBack = onBackProp ?? (backTo ? back : undefined);
     // A zero-height marker just above the sticky bar: once it has scrolled out
     // of view, content is passing under the bar and the hairline shows.
@@ -134,7 +137,7 @@ const PageHeader: React.FC<{
     // scrolls (.sticky-title: a section's title).
     const [bar, setBar] = React.useState<HTMLDivElement | null>(null);
     React.useLayoutEffect(() => {
-        if (!bar) return;
+        if (!bar || inPane) return;
         const root = document.documentElement;
         const set = () => root.style.setProperty('--page-bar-h', `${Math.round(bar.getBoundingClientRect().height)}px`);
         set();
@@ -144,7 +147,7 @@ const PageHeader: React.FC<{
             ro?.disconnect();
             root.style.removeProperty('--page-bar-h');
         };
-    }, [bar]);
+    }, [bar, inPane]);
 
     return (
         <>
@@ -153,8 +156,8 @@ const PageHeader: React.FC<{
                 ref={setBar}
                 className={`glass glass-bar sticky top-0 z-20 transition-shadow ${scrolled ? 'shadow-[inset_0_calc(-1*var(--hairline))_0_var(--border)]' : ''}`}
             >
-                <PixelSnow />
-                <PixelLights />
+                {!inPane && <PixelSnow />}
+                {!inPane && <PixelLights />}
                 <div className={`${columnClassName} relative pt-4 pb-3`}>
                     {/* The actions share the title's line, centred on it: set
                         against the whole block they floated between the title

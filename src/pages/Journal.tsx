@@ -1,7 +1,7 @@
 import { Roll } from '../components/RollText';
 import Smooth from '../components/Smooth';
 import { useSplit } from '../hooks/useWide';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { sessionEnd, sessionOver } from '../lib/advice';
 import { loadCombos, loadDetail, type ComboMatrix, type Detail, type IndexEntry, convertAmount, doseText, fmtDose, unitText, nameOf as shownName } from '../lib/data';
 import { wordingOf } from '../lib/wording';
@@ -44,6 +44,7 @@ import { LimitEditor, ParacetamolLine, PatternNotes } from '../components/Journa
 import { Link } from '../components/Link';
 import PageHeader, { WIDE_COLUMN, headerAction, headerActionAccent } from '../components/PageHeader';
 import Segmented from '../components/Segmented';
+import IconPick from '../components/IconPick';
 import Tabs, { useSwitchAnimation } from '../components/Tabs';
 import { StackedBars, type Bucket } from '../components/StackedBars';
 import { Odometer } from '../components/Odometer';
@@ -451,9 +452,10 @@ export const substancesOf = (s: Session) => [...new Set(s.ingestions.map(i => i.
 const nameOf = (x: string, s: Session | Ingestion[], byId: Map<string, IndexEntry>) =>
     (byId.get(x) && shownName(byId.get(x)!)) ?? (Array.isArray(s) ? s : s.ingestions).find(i => i.substance === x)?.name ?? x;
 
-function SessionRow({ s, data, byId, now, selected }: { s: Session; data: JournalData; byId: Map<string, IndexEntry>; now?: number; selected?: boolean }) {
+function SessionRow({ s, data, byId, now, selected, chosen }: { s: Session; data: JournalData; byId: Map<string, IndexEntry>; now?: number; selected?: boolean; chosen?: boolean }) {
     // Side by side, a session opens beside the list rather than sliding in
-    // over it, and choosing another replaces it rather than stacking up.
+    // over it, and choosing another while one is open replaces it rather
+    // than stacking up.
     const split = useSplit();
     const meta = data.meta?.[s.id] ?? {};
     const subs = substancesOf(s);
@@ -467,9 +469,9 @@ function SessionRow({ s, data, byId, now, selected }: { s: Session; data: Journa
         <Link
             to={{ page: 'journal', session: s.id }}
             move={split ? 'none' : undefined}
-            replace={split && selected !== undefined}
+            replace={split && !!chosen}
             aria-current={selected ? 'page' : undefined}
-            className={`w-full min-h-16 flex items-center gap-3 py-3 text-start no-underline ${rowBleed} ${selected ? '!bg-[var(--surface-muted)]' : ''}`}
+            className={`relative w-full min-h-16 flex items-center gap-3 py-3 text-start no-underline ${rowBleed} ${selected ? 'hover:!bg-transparent' : ''}`}
             style={{ '--divider-inset': '2.75rem' } as CSSProperties}
         >
             <SessionMark colors={subs.map(x => colorOf(data, x))} />
@@ -563,9 +565,13 @@ export function Journal({
     view?: JournalView;
     substance?: string;
 }) {
+    // With room for both, the Log tab is the sessions and the one chosen side
+    // by side, as Mail is: a session opened there is the Log with it chosen.
+    const split = useSplit();
+    const look = useJournalLook();
     if (substance) return <SubstanceHistory id={substance} byId={byId} />;
-    if (session) return <SessionSplit id={session} index={index} byId={byId} />;
-    return <JournalHome index={index} byId={byId} view={view} />;
+    if (session && !(split && look === 'list')) return <SessionPage id={session} index={index} byId={byId} />;
+    return <JournalHome index={index} byId={byId} view={session ? 'log' : view} selected={session} />;
 }
 
 const JOURNAL_TAB_ORDER = ['overview', 'log', 'tolerance', 'weight', 'levels'] as const;
@@ -577,7 +583,8 @@ const JOURNAL_TABS = [
     { id: 'levels', label: 'Levels' },
 ] as const;
 
-function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: Map<string, IndexEntry>; view?: JournalView }) {
+function JournalHome({ index, byId, view, selected }: { index: IndexEntry[] | null; byId: Map<string, IndexEntry>; view?: JournalView; selected?: string }) {
+    const split = useSplit();
     const { data, add } = useJournal();
     const saveDose = useSaveDose();
     const now = useNow();
@@ -765,24 +772,30 @@ function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: 
                         )
                     ) : (
                         <>
-                            {/* The sessions as a list, on a calendar, or on a map. */}
-                            <div className="mb-5">
-                                <Segmented
-                                    aria-label={tr('Show sessions as')}
-                                    options={[
-                                        { id: 'list', label: tr('List') },
-                                        { id: 'calendar', label: tr('Calendar', undefined, 'sessions') },
-                                        { id: 'map', label: tr('Map') },
-                                    ]}
-                                    value={look}
-                                    onChange={setJournalLook}
-                                />
-                            </div>
-
                             {/* Below the session going on, which comes first. */}
                             <PatternNotes byId={byId} now={now} />
                             <KeepNote />
 
+                            {/* The heading's line carries how the sessions are shown, at its
+                                end, drawn as one icon that opens out into the three. */}
+                            <div className="-mt-2 mb-1 flex items-center justify-between gap-3">
+                                <h2 className="group-heading">{onlyStarred ? tr('Favourites') : tr('Sessions')}</h2>
+                                <IconPick
+                                    label={tr('Show sessions as')}
+                                    options={[
+                                        { id: 'list', glyph: 'list', label: tr('List') },
+                                        { id: 'calendar', glyph: 'calendar', label: tr('Calendar', undefined, 'sessions') },
+                                        { id: 'map', glyph: 'map', label: tr('Map') },
+                                    ]}
+                                    value={look}
+                                    onChange={setJournalLook}
+                                    className="-me-2 -my-2"
+                                />
+                            </div>
+
+                            {split && look === 'list' && previous.length > 0 ? (
+                                <LogPanes years={years} heading={(k, y) => (k === 0 && (y === thisYear || years.size === 1) ? '' : String(y))} data={data} byId={byId} index={index} selected={selected} />
+                            ) : (
                             <Smooth>
                             {look === 'calendar' && previous.length > 0 ? (
                                 <JournalCalendar
@@ -799,9 +812,8 @@ function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: 
                             ) : previous.length > 0 ? (
                                 [...years.entries()].map(([y, list], k) => (
                                     <section key={y} className="mb-8">
-                                        <h2 className="group-heading mb-1">
-                                            {k === 0 && (y === thisYear || years.size === 1) ? (onlyStarred ? tr('Favourites') : tr('Sessions')) : String(y)}
-                                        </h2>
+                                        {/* This year's sit under the heading above. */}
+                                        {!(k === 0 && (y === thisYear || years.size === 1)) && <h2 className="group-heading mb-1">{y}</h2>}
                                         <div className="settings-section">
                                             {list.map(s => (
                                                 <SessionRow key={s.id} s={s} data={data} byId={byId} />
@@ -813,6 +825,7 @@ function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: 
                                 <p className={`text-sm ${muted}`}>{tr('No favourites yet. Tap the heart on a session to add it here.')}</p>
                             ) : null}
                             </Smooth>
+                            )}
                         </>
                     )}
                 </div>
@@ -823,46 +836,79 @@ function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: 
 
 /* ── one session ────────────────────────────────────────────────────── */
 
-/** A session's page. With room for both, the journal's sessions stay in a
- *  column beside it, the open one marked, so another is one tap away. */
-function SessionSplit({ id, index, byId }: { id: string; index: IndexEntry[] | null; byId: Map<string, IndexEntry> }) {
-    const split = useSplit();
-    const { data } = useJournal();
-    const sessions = useMemo(() => sessionsOf(data.ingestions), [data.ingestions]);
-    const open = sessions.find(x => x.id === id || x.ingestions.some(i => i.id === id))?.id;
-    const list = useRef<HTMLDivElement>(null);
-    // The open one in view when the column first shows, without moving the page.
-    useEffect(() => {
-        if (!split) return;
-        const el = list.current?.querySelector<HTMLElement>('[aria-current="page"]');
-        const box = list.current;
-        if (el && box && (el.offsetTop < box.scrollTop || el.offsetTop + el.offsetHeight > box.scrollTop + box.clientHeight))
-            box.scrollTop = el.offsetTop - box.clientHeight / 3;
-    }, [split]);
-    if (!split) return <SessionPage id={id} index={index} byId={byId} />;
-    // Both inside the journal's own column, so its edges stay where Overview's are.
+/** The Log on a wide screen: the sessions in a column on the left, the one
+ *  chosen on the right, scrolling on its own under the journal's title. The
+ *  chosen row's fill glides to the next one chosen, and coming to the Log the
+ *  list narrows from the whole column into its own, all on the spring. */
+function LogPanes({
+    years,
+    heading,
+    data,
+    byId,
+    index,
+    selected,
+}: {
+    years: Map<number, Session[]>;
+    heading: (k: number, y: number) => string;
+    data: JournalData;
+    byId: Map<string, IndexEntry>;
+    index: IndexEntry[] | null;
+    selected?: string;
+}) {
+    const all = [...years.values()].flat();
+    const open = selected ? all.find(x => x.id === selected || x.ingestions.some(i => i.id === selected))?.id : undefined;
+    const left = useRef<HTMLDivElement>(null);
+    const [fill, setFill] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
+    useLayoutEffect(() => {
+        const box = left.current;
+        if (!box) return;
+        const measure = () => {
+            const row = box.querySelector<HTMLElement>('[aria-current="page"]');
+            if (!row) return setFill(null);
+            const a = box.getBoundingClientRect();
+            const r = row.getBoundingClientRect();
+            setFill({ top: r.top - a.top, left: r.left - a.left, width: r.width, height: r.height });
+        };
+        measure();
+        const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+        ro?.observe(box);
+        return () => ro?.disconnect();
+    }, [open, years]);
     return (
-        <div className={`${WIDE_COLUMN} flex items-start gap-8`}>
-            <nav
-                ref={list}
-                aria-label={tr('Sessions')}
-                className="sticky top-0 h-[100dvh] w-[17rem] shrink-0 overflow-y-auto scrollbar-hide border-e-(length:--hairline) border-[var(--border)] pe-4 pt-6 pb-10"
-            >
-                <h2 className="group-heading mb-1">{tr('Sessions')}</h2>
-                <div className="settings-section">
-                    {sessions.map(x => (
-                        <SessionRow key={x.id} s={x} data={data} byId={byId} selected={x.id === open} />
-                    ))}
-                </div>
-            </nav>
-            <div className="min-w-0 flex-1">
-                <SessionPage id={id} index={index} byId={byId} column="w-full" />
+        <div className="flex items-start">
+            <div ref={left} className="relative w-[19rem] shrink-0 pe-5">
+                {fill && (
+                    <div
+                        aria-hidden="true"
+                        className="log-fill pointer-events-none absolute rounded-[var(--radius-md)] bg-[var(--surface-muted)]"
+                        style={{ top: fill.top, left: fill.left, width: fill.width, height: fill.height }}
+                    />
+                )}
+                {[...years.entries()].map(([y, list], k) => (
+                    <section key={y} className="relative mb-8">
+                        {heading(k, y) && <h2 className="group-heading mb-1">{heading(k, y)}</h2>}
+                        <div className="settings-section">
+                            {list.map(s => (
+                                <SessionRow key={s.id} s={s} data={data} byId={byId} selected={s.id === open} chosen={!!open} />
+                            ))}
+                        </div>
+                    </section>
+                ))}
+            </div>
+            <div className="sticky top-[var(--page-bar-h,0px)] h-[calc(100dvh-var(--page-bar-h,0px))] min-w-0 flex-1 overflow-y-auto overscroll-contain scrollbar-hide border-s-(length:--hairline) border-[var(--border)]">
+                {open ? (
+                    <SessionPage key={open} id={open} index={index} byId={byId} pane />
+                ) : (
+                    <div className={`flex h-2/3 items-center justify-center px-8 text-center text-sm ${muted}`}>{tr('Choose a session on the left to see it here')}</div>
+                )}
             </div>
         </div>
     );
 }
 
-function SessionPage({ id, index, byId, column = WIDE_COLUMN }: { id: string; index: IndexEntry[] | null; byId: Map<string, IndexEntry>; column?: string }) {
+function SessionPage({ id, index, byId, pane }: { id: string; index: IndexEntry[] | null; byId: Map<string, IndexEntry>; pane?: boolean }) {
+    // In the Log's right-hand pane: its own column, no way back, no title-bar lights.
+    const column = pane ? 'w-full px-8' : WIDE_COLUMN;
     const { data, add, setMeta } = useJournal();
     const saveDose = useSaveDose();
     const nowOn = useFeature('now');
@@ -917,7 +963,7 @@ function SessionPage({ id, index, byId, column = WIDE_COLUMN }: { id: string; in
     if (!s)
         return (
             <>
-                <PageHeader title={tr('Session')} backTo columnClassName={column} />
+                <PageHeader title={tr('Session')} backTo={!pane} inPane={pane} columnClassName={column} />
                 <div className={`${column} py-8 text-sm ${muted}`}>{tr('This session no longer exists.')}</div>
             </>
         );
@@ -1016,12 +1062,13 @@ function SessionPage({ id, index, byId, column = WIDE_COLUMN }: { id: string; in
     ]);
 
     return (
-        <div className="md:pb-32">
+        <div className={pane ? 'pb-16' : 'md:pb-32'}>
             <PageHeader
                 columnClassName={column}
+                inPane={pane}
                 title={meta.title || dayLabel(s.start)}
                 subtitle={`${meta.title ? `${shortDate(s.start)}, ` : ''}${clock(s.start)}${s.end - s.start > 60_000 ? `–${clock(s.end)}` : ''}`}
-                backTo
+                backTo={!pane}
                 actions={
                     <>
                         {/* On a phone the heart alone, as a substance's Save is, so

@@ -12,6 +12,8 @@ import { Emergency } from './pages/Emergency';
 import { Safer } from './pages/Safer';
 import { Home } from './pages/Home';
 import { Journal } from './pages/Journal';
+import { useSplit } from './hooks/useWide';
+import { useJournalLook } from './lib/journal-look';
 import { Kind } from './pages/Kind';
 import { Mix } from './pages/Mix';
 import { Saved } from './pages/Saved';
@@ -83,6 +85,8 @@ function AppContent() {
     const tab = tabOf(route);
     const intro = useOnboarding();
     const scroller = useRef<HTMLDivElement>(null);
+    const split = useSplit();
+    const look = useJournalLook();
 
     // A new page remounts and starts at its top; adding to the mix keeps the
     // same page, so it stays where it is with the cursor in its field. The
@@ -101,7 +105,8 @@ function AppContent() {
                 : route.page === 'safer'
                   ? `safer:${route.topic ?? ''}`
                 : route.page === 'journal'
-                  ? `journal:${route.session ?? route.substance ?? ''}`
+                  ? // Side by side, a session chosen in the Log is the Log page still.
+                    `journal:${(split && look === 'list' ? undefined : route.session) ?? route.substance ?? ''}`
                   : route.page;
     // Each page in the history keeps how far down it was scrolled, so going
     // back to it puts it where it was left. Its content may still be loading

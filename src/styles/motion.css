@@ -435,6 +435,13 @@ path.ink-draw {
 /* The outline that follows the selected chart range, and the underline that
    follows the chosen tab. It slides by position and width, so it stretches a
    little crossing items of different widths and reads as one thing moving. */
+/* The Log's chosen session (Journal.tsx LogPanes): the fill behind it
+   glides to the next one chosen. */
+.log-fill {
+    transition:
+        top var(--duration-spring) var(--ease-spring),
+        height var(--duration-spring) var(--ease-spring);
+}
 .chip-slide {
     transition:
         left var(--duration-spring) var(--ease-spring),
@@ -1432,6 +1439,8 @@ path.ink-draw {
     .switch-knob,
     .chev,
     .chip-slide,
+    .log-fill,
+    .icon-pick-slot,
     .tab-ink,
     .rail-tick,
     .rail-label,

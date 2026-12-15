@@ -352,6 +352,39 @@ button.chip-static:hover {
   background: transparent;
   box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--c) 25%, transparent);
 }
+/* A look picked from one hand-drawn icon (components/IconPick.tsx): the
+   others open out beside it on the spring and fold away once one is picked. */
+.icon-pick-slot {
+  display: inline-grid;
+  grid-template-columns: 0fr;
+  transition: grid-template-columns var(--duration-spring) var(--ease-spring);
+}
+.icon-pick-slot[data-shown='true'] {
+  grid-template-columns: 1fr;
+}
+.icon-pick-slot > span {
+  min-width: 0;
+  overflow: hidden;
+}
+.icon-pick-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  transition:
+    color var(--duration-quick) var(--ease-standard),
+    background-color var(--duration-quick) var(--ease-standard);
+}
+.icon-pick-btn:hover {
+  color: var(--text);
+}
+.icon-pick-btn[data-on='true'] {
+  color: var(--accent-ink);
+  background: color-mix(in oklch, var(--accent-ink) 9%, transparent);
+}
 .chip-danger {
   --c: var(--danger);
 }
