@@ -459,7 +459,7 @@ npm run dev
 | `npm run og` | Draw the link preview cards into `public/og/`, one per substance, and list any whose name doesn't fit its card (`-- --out=<folder>` draws them elsewhere to look at first). About half a minute |
 | `npm run sitemap` | Write `public/sitemap.xml` |
 | `npm run deploy` | Cards, sitemap, build, and deploy to Cloudflare, by hand: a push to main does all of it (see [Who deploys](#who-deploys)) |
-| `python3 scripts/icons.py` | Cut the favicon and app icons from `design/logo.jpg` |
+| `python3 scripts/icons.py` | Cut the favicon and app icons from `design/logo.png` |
 
 The cards need nothing of the machine: each is an SVG (`scripts/og/card.mjs`)
 that resvg draws in the fonts kept in `scripts/og/fonts/` (Inter and Source
@@ -469,7 +469,7 @@ and no system font, so they come out the same on any machine. A picture a
 card holds has to be a PNG, JPEG or GIF: one kept as WebP needs a PNG of the
 same name in `scripts/og/pictures/`, and the script stops if there is none.
 The plain icon is drawn in Chromium through playwright-core
-(`npx playwright install chromium`). The icons need Pillow. Deploying needs
+(`npx playwright install chromium`). The icons need Pillow and NumPy (`pip install pillow numpy`). Deploying needs
 `wrangler login` to the Cloudflare account that owns the Worker.
 
 ## How it's deployed

@@ -74,7 +74,7 @@ function picture(href, x, y, w, h, radius, fit = 'slice') {
 function foot(d, left = LEFT, bottom = 44) {
     const top = H - bottom - 40;
     return (
-        picture(d.logo, left, top, 40, 40, 9) +
+        picture(d.logo, left, top, 40, 40, 20) +
         // Centred on the logo, as a row of the two is.
         line(d.host, { x: left + 54, y: top + 20 - 12 + baseline(24, 1), face: FACE.text, size: 24, fill: INK.muted })
     );

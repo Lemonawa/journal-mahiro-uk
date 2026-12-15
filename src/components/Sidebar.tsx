@@ -64,14 +64,14 @@ const Sidebar: React.FC<SidebarProps> = ({ navItems, currentView, onViewChange }
                             onClick={() => {
                                 if (currentInputMode() === 'touch') setOpen(o => !o);
                             }}
-                            className="tap-target shrink-0 cursor-default rounded-[0.5625rem]"
+                            className="tap-target shrink-0 cursor-default rounded-full"
                         >
                             <KeptImage
                                 id="sidebar-logo"
                                 src="/pwa-192x192.png"
                                 width={36}
                                 height={36}
-                                className="block size-9 max-w-none rounded-[0.5625rem]"
+                                className="block size-9 max-w-none rounded-full"
                             />
                         </button>
                         <span className="side-label">

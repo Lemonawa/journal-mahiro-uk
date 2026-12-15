@@ -934,7 +934,7 @@ export async function draw(p: NightPicture): Promise<Blob> {
     if (logo) {
         ctx.save();
         ctx.beginPath();
-        ctx.roundRect(LEFT, y, LOGO, LOGO, 16);
+        ctx.arc(LEFT + LOGO / 2, y + LOGO / 2, LOGO / 2, 0, Math.PI * 2);
         ctx.clip();
         ctx.drawImage(logo, LEFT, y, LOGO, LOGO);
         ctx.restore();

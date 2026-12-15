@@ -38,9 +38,9 @@ export function applyQuiet(q: Quiet | null) {
     observer = null;
     if (!q) {
         set('link[rel="manifest"]', 'href', '/manifest.webmanifest');
-        set('link[rel="apple-touch-icon"]', 'href', '/apple-touch-icon.png');
-        set('link[rel="icon"][sizes="64x64"]', 'href', '/favicon.png?v=2');
-        set('link[rel="icon"][sizes="32x32"]', 'href', '/favicon-32.png?v=2');
+        set('link[rel="apple-touch-icon"]', 'href', '/apple-touch-icon.png?v=3');
+        set('link[rel="icon"][sizes="64x64"]', 'href', '/favicon.png?v=3');
+        set('link[rel="icon"][sizes="32x32"]', 'href', '/favicon-32.png?v=3');
         set('meta[name="application-name"]', 'content', 'Oyama Journal');
         set('meta[name="apple-mobile-web-app-title"]', 'content', 'Journal');
         return;

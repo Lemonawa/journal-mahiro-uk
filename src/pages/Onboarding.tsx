@@ -119,7 +119,7 @@ function WelcomeStage() {
                     alt=""
                     width={124}
                     height={124}
-                    className="ob-pop size-[124px] rounded-[28px]"
+                    className="ob-pop size-[124px] rounded-full"
                 />
             </div>
         </div>
@@ -510,7 +510,7 @@ function HomeScreenStage({ active }: { active: boolean }) {
                 className="mt-6 flex flex-col items-center gap-2 transition-opacity duration-300"
                 style={{ opacity: k === 2 ? 1 : 0.3 }}
             >
-                <img src="/logo.png" alt="" width={56} height={56} className="size-14 rounded-[14px]" />
+                <img src="/logo.png" alt="" width={56} height={56} className="size-14 rounded-full" />
                 <span className="text-[0.6875rem] leading-none text-[var(--text)]">{'Oyama Journal'}</span>
             </div>
             {offer && (
@@ -707,7 +707,7 @@ export function Onboarding() {
             className="fixed inset-0 z-50 flex h-[100dvh] w-full select-none flex-col bg-[var(--bg)] font-sans text-[var(--text)]"
         >
             <div className="mx-auto flex w-full max-w-lg shrink-0 items-center gap-2.5 px-6 pt-[calc(0.875rem+env(safe-area-inset-top,0px))]">
-                <KeptImage id="onboarding-logo" src="/logo.png" width={30} height={30} className="size-[30px] rounded-[8px]" />
+                <KeptImage id="onboarding-logo" src="/logo.png" width={30} height={30} className="size-[30px] rounded-full" />
                 <span className="font-display text-[1.25rem] leading-none tracking-[-0.015em]">
                     <span className="font-normal text-[var(--text)]">{'Oyama'}</span>{' '}
                     <span className="font-light text-[var(--text-muted)]">{'Journal'}</span>
