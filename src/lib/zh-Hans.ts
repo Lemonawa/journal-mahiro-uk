@@ -2531,6 +2531,14 @@ const zh: Record<string, string> = {
     'On a wide screen, the Tolerance tab lists the substances on the left and shows the one you pick on the right, and its percentage appears once.': '在宽屏幕上，耐受性页左边列出物质，右边显示选中的那一个，百分比只出现一次',
     'A journal exported from PsyLog can be imported in Settings, Data, Import a journal. In PsyLog and PsychonautWiki Journal files, the ratings, how full the stomach was, and doses in the newer Journal’s own units now come through too.': '现可在设置的资料中导入 PsyLog 导出的日志；导入 PsyLog 和 PsychonautWiki Journal 文件时，评分、进食状态以及新版 Journal 自定义单位下的剂量现也会一并导入',
     'Pregabalin’s page has a warning from a reader’s letter: after long-term overdosing, they had seizures at doses that were not very large, the last of them leaving seven stitches in their face.': '普瑞巴林页面加了一条来自读者来信的警示：长期过量服用后，在剂量并不算大时也曾癫痫发作，最后一次脸上缝了七针',
+    // components/CnDoseAsk.tsx, pages/Settings.tsx, pages/Updates.tsx
+    'Show doses': '显示剂量',
+    'This substance is controlled in mainland China. The doses are compiled from published literature and harm reduction sources for scientific research only. They are not medical advice, and they do not mean that using it is lawful or safe.': '该物质在中国大陆受管制，所示剂量整理自已发表的文献与减害资料，仅用于科研研究，既不构成医疗建议，也不表示使用该物质合法或安全',
+    'Individual differences, tolerance, interactions with other drugs and unknown purity can each change the actual risk considerably.': '个体差异、耐受性、药物相互作用及纯度不明，均可能显著改变实际风险',
+    'I have read this statement, understand the legal and health risks involved, and will use this information for scientific research only.': '我已阅读上述声明，了解其中涉及的法律与健康风险，并仅将相关信息用于科研研究',
+    'Doses of controlled substances': '列管物质剂量',
+    'Shown on this device after the disclaimer was ticked. Turn this off to hide them again.': '勾选免责声明后已在此设备上显示，关闭即重新隐藏',
+    'In Chinese, the doses of a controlled substance can be shown after ticking a disclaimer on its page, and hidden again in Settings.': '中文界面下，列管物质的剂量可在其页面勾选免责声明后显示，也可在“设置”中重新隐藏',
 };
 
 export default zh;

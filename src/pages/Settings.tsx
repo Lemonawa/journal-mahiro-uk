@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { usePixelCats, type CatStyle } from '../contexts/PixelCatContext';
 import { useChristmas, type ChristmasParts } from '../lib/season';
 import { setMarkStyle, useMarkStyle, type MarkStyle } from '../lib/session-mark';
+import { setCnDosesShown, useCnDosesShown } from '../lib/cnDoses';
 import { SessionMark } from '../components/SessionMark';
 import PixelCat from '../components/PixelCat';
 import { go, useOpenedFromLink, type SettingsSub } from '../lib/router';
@@ -31,7 +32,7 @@ import { LANG_NAMES, useLang, type LangChoice } from '../lib/lang';
 import { SettingsTile } from '../components/SettingsTile';
 import { Link } from '../components/Link';
 import { keepsOffline } from '../lib/offline';
-import { phraseList, tr } from '../lib/i18n';
+import { isZh, phraseList, tr } from '../lib/i18n';
 import { cleanPerson, importPerson, medicinesOf, personIsEmpty, usePerson } from '../lib/person';
 import { MedicinesPage } from './Medicines';
 import { PrivacyPage } from './Privacy';
@@ -152,6 +153,7 @@ const CAT_STYLE_SWATCHES: { id: CatStyle; background: string }[] = [
 export function Settings({ sub }: { sub?: SettingsSub }) {
     const { choice, setChoice } = useTheme();
     const markStyle = useMarkStyle();
+    const cnDoses = useCnDosesShown();
     const { showCats, setShowCats, catStyle, setCatStyle } = usePixelCats();
     const christmas = useChristmas();
     const recent = useRecent();
@@ -274,6 +276,16 @@ export function Settings({ sub }: { sub?: SettingsSub }) {
                         value={weight.kg ? formatWeight(weight.kg, weight.unit) : tr('Not set')}
                         onClick={() => open('weight')}
                     />
+                    {/* Only once the disclaimer has been ticked on a substance page:
+                        turning it on is done there, with the disclaimer. */}
+                    {isZh() && cnDoses && (
+                        <SwitchRow
+                            label={tr('Doses of controlled substances')}
+                            desc={tr('Shown on this device after the disclaimer was ticked. Turn this off to hide them again.')}
+                            checked
+                            onChange={() => setCnDosesShown(false)}
+                        />
+                    )}
                     {/* Only in the season: the rest of the year there is nothing to turn off. */}
                     {christmas.season && (
                         <SwitchRow

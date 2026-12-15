@@ -1,5 +1,6 @@
 // Written by scripts/cn-controlled.mjs from scripts/data/cn-controlled.json. Don't edit.
 
+import { cnDosesShown } from './cnDoses';
 import { isZh } from './i18n';
 
 /** Substances controlled in mainland China (449). */
@@ -8,5 +9,6 @@ export const CN_CONTROLLED: ReadonlySet<string> = new Set(["1-4-dibenzylpiperazi
 /** Whether a substance is controlled in mainland China. */
 export const cnControlled = (id: string | undefined) => !!id && CN_CONTROLLED.has(id);
 
-/** Whether its doses are kept back here: in Chinese, for one that's controlled. */
-export const cnHidesDose = (id: string | undefined) => isZh() && cnControlled(id);
+/** Whether its doses are kept back here: in Chinese, for one that's
+ *  controlled, unless the reader has ticked the disclaimer (lib/cnDoses.ts). */
+export const cnHidesDose = (id: string | undefined) => isZh() && cnControlled(id) && !cnDosesShown();

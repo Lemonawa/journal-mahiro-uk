@@ -31,6 +31,8 @@ import { Absorption } from '../components/Absorption';
 import { Volumetric } from '../components/Volumetric';
 import { tooSmallToWeigh } from '../lib/volumetric';
 import { cnControlled, cnHidesDose } from '../lib/cnControlled';
+import { useCnDosesShown } from '../lib/cnDoses';
+import { CnDoseAsk } from '../components/CnDoseAsk';
 import { hrtLine, isHrt, sparkleFrom, toast } from '../lib/eggs';
 import { SongCard } from '../components/SongCard';
 import { Route } from '../components/Doodle';
@@ -365,6 +367,8 @@ function SectionTitle({ title, aside }: { title: string; aside?: React.ReactNode
 }
 
 export function Substance({ id, index, byId }: { id: string; index: IndexEntry[] | null; byId: Map<string, IndexEntry> }) {
+    // Ticking the disclaimer for controlled substances' doses shows them at once.
+    useCnDosesShown();
     const { detail, failed, loading } = useDetail(id);
     const saved = useSaved();
     const entry = byId.get(id);
@@ -502,16 +506,18 @@ export function Substance({ id, index, byId }: { id: string; index: IndexEntry[]
     // A dose of this, taken this way, is too small for a milligram scale.
     const tooSmall = !tablets && tooSmallToWeigh(dose);
     const isSaved = saved.ids.includes(detail.id);
-    // Controlled in mainland China: in Chinese, no doses, no measuring in a
-    // liquid, and no street names (lib/cnControlled.ts).
+    // Controlled in mainland China: in Chinese, no street names, and no doses
+    // or measuring in a liquid unless the reader has ticked the disclaimer
+    // (lib/cnControlled.ts, lib/cnDoses.ts).
     const cnHidden = cnHidesDose(detail.id);
+    const cnNoAliases = isZh() && cnControlled(detail.id);
     const aliases = aliasList(detail)
         .filter(a => a && squash(a) !== squash(detail.name));
     // Under its Chinese name, the other Chinese names come first among the
     // others, then the name the sources use, then the names they list. Each
     // is in the writing being read.
     const hans = currentLang() === 'zh-Hans';
-    if (cnHidden) aliases.splice(0, aliases.length, ...(squash(nameOf(detail)) !== squash(detail.name) ? [detail.name] : []));
+    if (cnNoAliases) aliases.splice(0, aliases.length, ...(squash(nameOf(detail)) !== squash(detail.name) ? [detail.name] : []));
     else if (isZh() && (hans ? detail.zhHans ?? detail.zh : detail.zh)) {
         const other = (hans ? detail.zhHansOther ?? detail.zhOther : detail.zhOther) ?? '';
         aliases.unshift(...other.split(',').map(a => a.trim()).filter(Boolean), detail.name);
@@ -848,6 +854,7 @@ export function Substance({ id, index, byId }: { id: string; index: IndexEntry[]
                     {!reference && !detail.learn && cnHidden && (
                         <div className="mt-6">
                             <p className="text-sm">{tr('Doses aren’t shown for a controlled substance.')}</p>
+                            <div className="mt-3"><CnDoseAsk /></div>
                             <div className="mt-3">{mixLink}</div>
                         </div>
                     )}
