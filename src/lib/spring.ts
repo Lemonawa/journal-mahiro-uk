@@ -40,3 +40,26 @@ export function useSpring(target: number, w = 11): number {
     }, [target, w]);
     return shown;
 }
+
+/** For a `.disclosure` whose content is mounted only while open: true while
+ *  open, and for the fold's length after it closes, so the content is still
+ *  there to fold shut instead of vanishing at once. */
+export function useKept(open: boolean): boolean {
+    const [kept, setKept] = useState(open);
+    useEffect(() => {
+        if (open) {
+            setKept(true);
+            return;
+        }
+        if (reducedMotion()) {
+            setKept(false);
+            return;
+        }
+        // The fold's length, as written in CSS: 560ms, or .56s once minified.
+        const v = getComputedStyle(document.documentElement).getPropertyValue('--duration-spring').trim();
+        const ms = (parseFloat(v) || 0.56) * (v.endsWith('ms') ? 1 : 1000);
+        const t = setTimeout(() => setKept(false), ms);
+        return () => clearTimeout(t);
+    }, [open]);
+    return open || kept;
+}

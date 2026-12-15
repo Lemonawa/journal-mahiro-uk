@@ -1,6 +1,6 @@
 import { Roll } from './RollText';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { reducedMotion, springTo } from '../lib/spring';
+import { reducedMotion, springTo, useKept } from '../lib/spring';
 import { Odometer } from './Odometer';
 import { RollText } from './RollText';
 import { useWeights, type WeightEntry } from '../lib/journal';
@@ -354,6 +354,7 @@ export function WeightChart({ weights, unit, range: given }: { weights: WeightEn
 
 function WeightRow({ w, unit, open, onToggle }: { w: WeightEntry; unit: WeightUnit; open: boolean; onToggle: () => void }) {
     const { update, remove } = useWeights();
+    const openKept = useKept(open);
     return (
         <div>
             <button
@@ -373,7 +374,7 @@ function WeightRow({ w, unit, open, onToggle }: { w: WeightEntry; unit: WeightUn
             </button>
             <div className="disclosure" data-open={open} {...(open ? {} : { inert: '' })}>
                 <div className="disclosure-inner">
-                    {open && (
+                    {openKept && (
                         <div className="pt-3 pb-5">
                             <WeightForm
                                 unit={unit}
@@ -402,6 +403,7 @@ export function WeightLog() {
     const unit = body.unit;
     const setUnit = setWeightUnit;
     const [adding, setAdding] = useState(false);
+    const addingKept = useKept(adding);
     const [openRow, setOpenRow] = useState<string | null>(null);
     const latest = weights[weights.length - 1];
     // How far it has moved over the last 30 days, against the weighing nearest 30 days before the latest.
@@ -438,7 +440,7 @@ export function WeightLog() {
 
             <div className="disclosure" data-open={adding} {...(adding ? {} : { inert: '' })}>
                 <div className="disclosure-inner">
-                    {adding && (
+                    {addingKept && (
                         <div className="pb-8">
                             <WeightForm
                                 unit={unit}

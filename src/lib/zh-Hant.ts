@@ -2424,6 +2424,8 @@ const zh: Record<string, string> = {
     'One spray is {0} mL.': '單噴體積 {0} mL',
     'The site has a new round picture, with the cat ears touching its edge, and the app on your Home Screen has a new icon.': '網站換了新的圓形頭像，兩隻貓耳朵剛好碰到圓的邊緣，主畫面上的應用也換了新圖示',
     'On a phone, the three figures at the top of a substance’s history no longer run into each other when the time since the last dose is long.': '手機上，某物質用藥歷史頂部的三個數字在距上次用藥的時間較長時不再互相重疊',
+    'In the journal, a dose, a weighing or a drug level that is folded shut, and the Add form when closed, now fold away smoothly instead of disappearing at once.': '日誌裡收起一筆用藥、體重或血藥濃度紀錄，以及關閉新增表單時，現在會平順地收合，不再一下子消失',
+    'On a session’s page, Doses comes right under the chart and before Feelings, and the name and place fields sit at the bottom, above Delete this session.': '場次頁面的用藥紀錄移到曲線圖下方、感受紀錄之前，名稱和地點兩欄放在最下面，在刪除這個場次上方',
     'On a session’s page, the name and place fields are the same width and sit closer together, with the pin at the start of the place and Pin location on its line.': '場次頁面的名稱和地點兩欄現在等寬、靠得更近，定位圖示在地點前面，定位按鈕在同一行上',
     'Pin location': '定位',
     'Pinned': '已定位',

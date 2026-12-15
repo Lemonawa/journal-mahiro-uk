@@ -2,6 +2,7 @@ import { Roll } from '../components/RollText';
 import Smooth from '../components/Smooth';
 import { useSplit } from '../hooks/useWide';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useKept } from '../lib/spring';
 import { sessionEnd, sessionOver } from '../lib/advice';
 import { loadCombos, loadDetail, type ComboMatrix, type Detail, type IndexEntry, convertAmount, doseText, fmtDose, unitText, nameOf as shownName } from '../lib/data';
 import { wordingOf } from '../lib/wording';
@@ -243,6 +244,7 @@ function DoseRow({
     status?: { phase: string; end: number; over: boolean };
 }) {
     const { remove } = useJournal();
+    const openKept = useKept(open);
     const saveDose = useSaveDose();
     const { remove: removeOther } = useOthers();
     const entry = byId.get(i.substance);
@@ -280,7 +282,7 @@ function DoseRow({
             </button>
             <div className="disclosure disclosure-bleed" data-open={open} {...(open ? {} : { inert: '' })}>
                 <div className="disclosure-inner">
-                    {open && (
+                    {openKept && (
                         <div className="pt-3 pb-5">
                             <IngestionForm
                                 index={index}
@@ -596,6 +598,7 @@ function JournalHome({ index, byId, view, selected }: { index: IndexEntry[] | nu
     const [prefill] = useState<Prefill | null>(() => peekPrefill());
     useEffect(() => clearPrefill(), []);
     const [adding, setAdding] = useState(!!prefill);
+    const addingKept = useKept(adding);
     // The form for a product with several ingredients, in the dose form's
     // place: true, or the id of the one to open on (a liquid the form offered).
     const [product, setProduct] = useState<boolean | string>(false);
@@ -706,7 +709,7 @@ function JournalHome({ index, byId, view, selected }: { index: IndexEntry[] | nu
                 />
                 <div className="disclosure disclosure-bleed" data-open={adding} {...(adding ? {} : { inert: '' })}>
                     <div className="disclosure-inner">
-                        {adding && product && (
+                        {addingKept && product && (
                             <div className="pb-8">
                                 <ProductForm
                                     index={index}
@@ -722,7 +725,7 @@ function JournalHome({ index, byId, view, selected }: { index: IndexEntry[] | nu
                                 />
                             </div>
                         )}
-                        {adding && !product && (
+                        {addingKept && !product && (
                             <div className="pb-8">
                                 <IngestionForm
                                     index={index}
@@ -947,6 +950,7 @@ function SessionPage({ id, index, byId, pane }: { id: string; index: IndexEntry[
     const tolDetails = useDetails(before, byId);
     const [matrix, setMatrix] = useState<ComboMatrix>();
     const [adding, setAdding] = useState(false);
+    const addingKept = useKept(adding);
     // The form for a product with several ingredients, in the dose form's place.
     const [product, setProduct] = useState<boolean | string>(false);
     const [openRow, setOpenRow] = useState<string | null>(null);
@@ -1104,7 +1108,7 @@ function SessionPage({ id, index, byId, pane }: { id: string; index: IndexEntry[
             <div className={`${column} pb-10`}>
                 <div className="disclosure disclosure-bleed" data-open={adding} {...(adding ? {} : { inert: '' })}>
                     <div className="disclosure-inner">
-                        {adding && product && (
+                        {addingKept && product && (
                             <div className="pt-2 pb-8">
                                 <ProductForm
                                     index={index}
@@ -1122,7 +1126,7 @@ function SessionPage({ id, index, byId, pane }: { id: string; index: IndexEntry[
                                 />
                             </div>
                         )}
-                        {adding && !product && (
+                        {addingKept && !product && (
                             <div className="pt-2 pb-8">
                                 <IngestionForm
                                     index={index}
@@ -1147,33 +1151,13 @@ function SessionPage({ id, index, byId, pane }: { id: string; index: IndexEntry[
                     </div>
                 </div>
 
-                {/* Name and place as one block: two rules of the same width, close together. */}
-                <div className="mb-6">
-                    <input
-                        className={`input-base w-full text-[1.0625rem] font-medium ${meta.title ? 'is-inked' : ''}`}
-                        placeholder={tr('Name this session')}
-                        aria-label={tr('Session name')}
-                        value={meta.title ?? ''}
-                        onChange={e => setMeta(s.id, { title: e.target.value })}
-                    />
-                    <PlaceField
-                        place={meta.place}
-                        lat={meta.lat}
-                        lon={meta.lon}
-                        onChange={p => setMeta(s.id, p)}
-                    />
-                </div>
-
                 {/* The night itself first: drawn large, and over the whole screen on a tap. */}
                 <SessionChartLarge doses={chartDoses(s, details, color)} now={now} title={meta.title || dayLabel(s.start)} marks={felt}>
                     <AlcoholLine s={s} now={now} />
                     <ParacetamolLine doses={s.ingestions} now={now} />
                 </SessionChartLarge>
 
-                {/* How it felt along the way, marked on the chart above. */}
-                <Feelings s={s} sessions={sessions} live={live} />
-
-                {/* What was taken and the tolerance it leaves come next. */}
+                {/* What was taken comes right under the chart. */}
                 <section className="mt-8">
                     <h2 className="group-heading mb-1">{tr('Doses')}</h2>
                     <DoseList
@@ -1194,6 +1178,9 @@ function SessionPage({ id, index, byId, pane }: { id: string; index: IndexEntry[
                         <DoseList doses={ds} index={index} byId={byId} openRow={openRow} setOpenRow={setOpenRow} color={color} />
                     </section>
                 ))}
+
+                {/* How it felt along the way, marked on the chart above, after what was taken. */}
+                <Feelings s={s} sessions={sessions} live={live} />
 
                 <section className="mt-8">
                     <div className="flex items-center justify-between gap-3 mb-3">
@@ -1299,6 +1286,23 @@ function SessionPage({ id, index, byId, pane }: { id: string; index: IndexEntry[
                         </p>
                     </div>
                 )}
+
+                {/* Name and place as one block at the foot, above Delete: two rules of the same width, close together. */}
+                <div className="mt-8">
+                    <input
+                        className={`input-base w-full text-[1.0625rem] font-medium ${meta.title ? 'is-inked' : ''}`}
+                        placeholder={tr('Name this session')}
+                        aria-label={tr('Session name')}
+                        value={meta.title ?? ''}
+                        onChange={e => setMeta(s.id, { title: e.target.value })}
+                    />
+                    <PlaceField
+                        place={meta.place}
+                        lat={meta.lat}
+                        lon={meta.lon}
+                        onChange={p => setMeta(s.id, p)}
+                    />
+                </div>
 
                 <DeleteSession s={s} />
             </div>

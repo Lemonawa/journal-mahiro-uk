@@ -25,7 +25,7 @@ import {
     type LevelGroup,
     type LevelStatus,
 } from '../lib/drugLevels';
-import { reducedMotion, springTo } from '../lib/spring';
+import { reducedMotion, springTo, useKept } from '../lib/spring';
 import { dateLocale, tr } from '../lib/i18n';
 
 /* Blood levels of psychiatric medicines, as a laboratory measured them:
@@ -533,6 +533,7 @@ function MiniRange({ drug, value, sel }: { drug?: LevelDrug; value: number; sel:
 }
 
 function LevelRow({ e, open, onToggle }: { e: LevelEntry; open: boolean; onToggle: () => void }) {
+    const openKept = useKept(open);
     const { update, remove } = useLevels();
     const d = levelDrug(e.drug);
     const status = d ? statusOf(d, e.value) : null;
@@ -564,7 +565,7 @@ function LevelRow({ e, open, onToggle }: { e: LevelEntry; open: boolean; onToggl
             </button>
             <div className="disclosure" data-open={open} {...(open ? {} : { inert: '' })}>
                 <div className="disclosure-inner">
-                    {open && (
+                    {openKept && (
                         <div className="pt-3 pb-5">
                             <LevelForm
                                 editing={e}
@@ -589,6 +590,7 @@ function LevelRow({ e, open, onToggle }: { e: LevelEntry; open: boolean; onToggl
 export function LevelLog() {
     const { levels, add } = useLevels();
     const [adding, setAdding] = useState(false);
+    const addingKept = useKept(adding);
     const [openRow, setOpenRow] = useState<string | null>(null);
 
     // One row per drug measured, the latest measured first.
@@ -606,7 +608,7 @@ export function LevelLog() {
     const form = (
         <div className="disclosure" data-open={adding} {...(adding ? {} : { inert: '' })}>
             <div className="disclosure-inner">
-                {adding && (
+                {addingKept && (
                     <div className="pb-8">
                         <LevelForm
                             initialDrug={cur && cur.last.drug !== OTHER_DRUG ? cur.last.drug : undefined}
