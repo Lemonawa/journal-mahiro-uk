@@ -1,4 +1,5 @@
 import { Roll } from '../components/RollText';
+import Smooth from '../components/Smooth';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { sessionEnd, sessionOver } from '../lib/advice';
 import { loadCombos, loadDetail, type ComboMatrix, type Detail, type IndexEntry, convertAmount, doseText, fmtDose, unitText, nameOf as shownName } from '../lib/data';
@@ -775,6 +776,7 @@ function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: 
                             <PatternNotes byId={byId} now={now} />
                             <KeepNote />
 
+                            <Smooth>
                             {look === 'calendar' && previous.length > 0 ? (
                                 <JournalCalendar
                                     sessions={previous}
@@ -803,6 +805,7 @@ function JournalHome({ index, byId, view }: { index: IndexEntry[] | null; byId: 
                             ) : onlyStarred ? (
                                 <p className={`text-sm ${muted}`}>{tr('No favourites yet. Tap the heart on a session to add it here.')}</p>
                             ) : null}
+                            </Smooth>
                         </>
                     )}
                 </div>

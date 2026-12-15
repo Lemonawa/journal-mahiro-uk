@@ -13,8 +13,10 @@
       chosen day) and travels the way you read, left to right. The menus (the
       sidebar and the bottom bar) stay put when you change pages; the only
       motion the sidebar has is opening while it's pointed at.
-   4. Settle, don't bounce. Things ease out and stop where they belong; no
-      spring, no overshoot.
+   4. Settle, don't bounce. Whatever moves or changes size (a fold, a sliding
+      mark, a switch, a box whose content changed) goes on --ease-spring: a
+      critically damped spring, off quickly and settling slowly, with no
+      overshoot. Only a rolling number is allowed its small bounce.
    5. Reduced motion lands everything on its final frame at once, so nothing
       is lost, only the travel.
 
@@ -322,7 +324,7 @@ path.ink-draw {
 .swap-label-fit {
     grid-template-columns: minmax(0, 1fr);
     overflow-x: clip;
-    transition: width var(--duration-base) var(--ease-out);
+    transition: width var(--duration-spring) var(--ease-spring);
 }
 .swap-label-fit > span {
     white-space: nowrap;
@@ -396,7 +398,7 @@ path.ink-draw {
 .disclosure {
     display: grid;
     grid-template-rows: 0fr;
-    transition: grid-template-rows var(--duration-slow) var(--ease-out);
+    transition: grid-template-rows var(--duration-spring) var(--ease-spring);
 }
 .disclosure[data-open="true"] {
     grid-template-rows: 1fr;
@@ -426,8 +428,8 @@ path.ink-draw {
    property in Tailwind v4, so that is what has to be transitioned. */
 .chev {
     transition:
-        rotate var(--duration-base) var(--ease-out),
-        transform var(--duration-base) var(--ease-out);
+        rotate var(--duration-spring) var(--ease-spring),
+        transform var(--duration-spring) var(--ease-spring);
 }
 
 /* The outline that follows the selected chart range, and the underline that
@@ -435,8 +437,8 @@ path.ink-draw {
    little crossing items of different widths and reads as one thing moving. */
 .chip-slide {
     transition:
-        left var(--duration-base) var(--ease-out),
-        width var(--duration-base) var(--ease-out);
+        left var(--duration-spring) var(--ease-spring),
+        width var(--duration-spring) var(--ease-spring);
 }
 /* A tab's label in its two weights, one over the other (Tabs.tsx): the
    semibold fades up on the chosen tab as the underline reaches it. */
@@ -465,7 +467,7 @@ path.ink-draw {
     }
     :root:not([data-sim-touch]) .side-panel {
         width: var(--sidebar-width);
-        transition: width var(--duration-slow) var(--ease-out);
+        transition: width var(--duration-spring) var(--ease-spring);
     }
     :root:not([data-sim-touch]) .side-label {
         display: none;
@@ -530,8 +532,8 @@ path.ink-draw {
 }
 .switch-knob {
     transition:
-        translate var(--duration-base) var(--ease-out),
-        transform var(--duration-base) var(--ease-out);
+        translate var(--duration-spring) var(--ease-spring),
+        transform var(--duration-spring) var(--ease-spring);
 }
 
 /* A round checkbox (History's batch select): the fill eases in on the

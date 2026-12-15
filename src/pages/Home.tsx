@@ -1,3 +1,4 @@
+import Smooth from '../components/Smooth';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { search, type IndexEntry, nameOf } from '../lib/data';
 import { go, useOpenedFromLink } from '../lib/router';
@@ -123,6 +124,7 @@ export function Home({ index, byId }: { index: IndexEntry[] | null; byId: Map<st
                     </div>
                 )}
                 {care ? <CareNote q={q} /> : n55 ? <N55Egg /> : isHrtSearch(q) && <HrtEgg q={q} />}
+                <Smooth>
                 {q.trim() ? (
                     <section className="mt-6" aria-live="polite">
                         {hits.length === 0 ? (
@@ -204,6 +206,7 @@ export function Home({ index, byId }: { index: IndexEntry[] | null; byId: Map<st
                         </section>
                     </>
                 )}
+                </Smooth>
             </div>
         </>
     );

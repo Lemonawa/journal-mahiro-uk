@@ -1,3 +1,4 @@
+import Smooth from '../components/Smooth';
 import { useEffect, useMemo, useState } from 'react';
 import { CareNote } from '../components/CareNote';
 import { Link } from '../components/Link';
@@ -81,6 +82,7 @@ export function MedicinesPage() {
                     activeId={hits[active] ? `med-${hits[active].entry.id}` : undefined}
                     onKeyDown={e => listKeys(e, hits.length, active, setActive, n => hits[n] && add(hits[n].entry))}
                 />
+                <Smooth>
                 {isCareSearch(q) && <CareNote q={q} />}
                 {q.trim() && (hits.length > 0 || !isCareSearch(q)) && (
                     <div className="settings-section mt-1" id="medicine-results" role="listbox">
@@ -93,6 +95,7 @@ export function MedicinesPage() {
                         )}
                     </div>
                 )}
+                </Smooth>
 
                 {meds.length > 0 && (
                     <section className="mt-8">
