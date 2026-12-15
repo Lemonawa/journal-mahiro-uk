@@ -1045,6 +1045,7 @@ const zh: Record<string, string> = {
     'Chemical structures': '化学结构',
     'Source code': '源代码',
     // pages/Updates.tsx
+    'Warnings sit on pale pink paper in broad slanted stripes, with a coral bar down the left.': '警告框改成淡粉色的斜条纹底，左边一道珊瑚色竖条',
     'The HRT tab is no longer in the journal, and HRT files can no longer be imported. What was logged there stays saved in your journal and its exports.': '日志不再有 HRT 标签页，也不再能导入 HRT 文件。之前在那里记下的内容仍保存在您的日志和导出文件里。',
     'In the calendar, each day\'s dots sit overlapped and spread apart when you point at the day with a mouse, and the grey fill behind it glides from day to day as you move along the month, and unfolds downward to list what was taken that day.': '在日历里，每天的圆点叠在一起，用鼠标指着那天时会散开，后面的灰色底块会随着你在日期之间移动而滑过去，再往下展开列出那天用了什么',
     'The name Oyama Journal beside the logo in the sidebar is larger.': '侧边栏标志旁的 Oyama Journal 字样变大了',

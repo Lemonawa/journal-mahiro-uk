@@ -34,6 +34,8 @@
     --status-neutral: oklch(51.7% 0.013 90);
     --warning: oklch(53% 0.13 55);
     --danger: oklch(53% 0.19 27);
+    /* The warnings' sheet (app.css, .advisories): a coral bar down its side, its paper a pale pink of the same. */
+    --sheet-coral: oklch(71% 0.13 22);
     /* The dose ruler's levels (components/DoseRuler.tsx), soft enough to sit in a list as dots: grey, green, blue, orange, red, and a crimson for Extreme. The dark ones are the hues as chosen; the light ones the same, deepened to read on white. */
     --tier-threshold: #7d7d7d;
     --tier-light: #4c9169;
@@ -322,6 +324,7 @@
     --status-neutral: oklch(72% 0.01 88);
     --warning: oklch(82% 0.13 75);
     --danger: oklch(74% 0.15 22);
+    --sheet-coral: oklch(70% 0.12 22);
     --tier-threshold: #909090;
     --tier-light: #8ebd9d;
     --tier-common: #79a9ed;

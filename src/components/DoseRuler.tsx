@@ -376,7 +376,7 @@ export function DoseRuler({
             .advisories) in Extreme's colour, saying what to do. The rows
             above it stay where they are. */}
         {!reported && band === 'extreme' && (
-          <div className="advisories advisory-unfold mb-2 mt-2" role="note" style={{ ['--warning' as string]: 'var(--tier-extreme)' }}>
+          <div className="advisories advisory-unfold mb-2 mt-2" role="note" style={{ ['--warning' as string]: 'var(--tier-extreme)', ['--sheet' as string]: 'var(--tier-extreme)' }}>
             <div className="advisory">
               <p className="advisory-label">{tr('Warning')}</p>
               <p className="advisory-text">{tr(EXTREME_WARNING)}</p>
