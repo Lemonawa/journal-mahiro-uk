@@ -49,6 +49,22 @@ function nowMinutes() {
     return d.getHours() * 60 + d.getMinutes();
 }
 
+/** "02:40 to 07:40" rolled, in two pieces that fold onto a second line where
+ *  the row is too narrow for both: "tomorrow 02:40 to tomorrow 07:40" in
+ *  Chinese on a phone otherwise runs past the edge. */
+function RangeRoll({ from, to }: { from: string; to: string }) {
+    const whole = tr('{0} to {1}', { 0: '\u0000', 1: '\u0001' });
+    const cut = whole.indexOf('\u0001');
+    const head = whole.slice(0, cut).replace('\u0000', from).trimEnd();
+    const tail = whole.slice(cut).replace('\u0001', to).trimStart();
+    return (
+        <span className="flex flex-wrap justify-end gap-x-[0.3em]">
+            <Roll text={head} />
+            <Roll text={tail} />
+        </span>
+    );
+}
+
 /** Where it is, so many minutes after taking it. */
 function phaseOf(course: Course, m: number, wording: Wording): string {
     const { firstEffects: a, peakStart: b, peakEnd: c, over: d, afterEnd } = course;
@@ -214,6 +230,11 @@ function Curve({
             }
     }
 
+    // Where neither side has room, as in Chinese on a narrow phone with the
+    // moment near the middle, it is kept inside the chart instead of running
+    // past its edge.
+    const readoutLeft = cx === null ? 0 : Math.max(0, Math.min(W - box.w, place.right ? cx + 10 : cx - 10 - box.w));
+
     return (
         <div className="relative cursor-crosshair" style={{ touchAction: 'pan-y' }} {...scrub.handlers}>
             <svg
@@ -270,7 +291,7 @@ function Curve({
                 <div
                     ref={readout}
                     className="chart-readout pointer-events-none absolute"
-                    style={{ top: place.top, ...(place.right ? { left: cx! + 10 } : { right: W - cx! + 10 }) }}
+                    style={{ top: place.top, left: readoutLeft }}
                     aria-live="polite"
                 >
                     <p className="font-medium text-[var(--text)]">
@@ -479,7 +500,7 @@ export function Timeline({ row, wording = 'feel' }: { row: DurationRow; wording?
                     <div className="fact-row">
                         <span>{absorb ? tr('Absorbed most') : sugar ? tr('Blood sugar highest') : level ? tr('Highest level') : tr('Strongest')}</span>
                         <span className="tabular">
-                            <Roll text={tr('{0} to {1}', { 0: at(start, course.peakStart), 1: at(start, course.peakEnd) })} />
+                            <RangeRoll from={at(start, course.peakStart)} to={at(start, course.peakEnd)} />
                             {s.peak && <span className="fact-sub">{tr('for {0}', { 0: span(s.peak) })}</span>}
                         </span>
                     </div>

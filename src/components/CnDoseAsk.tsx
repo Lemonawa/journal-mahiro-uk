@@ -26,7 +26,7 @@ export function CnDoseAsk() {
                 <button type="button" className="btn-primary" disabled={!agreed} onClick={() => setCnDosesShown(true)}>
                     {tr('Show doses')}
                 </button>
-                <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>
+                <button type="button" className="btn-outline" onClick={() => setOpen(false)}>
                     {tr('Cancel')}
                 </button>
             </div>

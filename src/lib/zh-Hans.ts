@@ -2540,6 +2540,7 @@ const zh: Record<string, string> = {
     'Doses of controlled substances': '列管物质剂量',
     'Shown on this device after the disclaimer was ticked. Turn this off to hide them again.': '勾选免责声明后已在此设备上显示，关闭即重新隐藏',
     'In Chinese, the doses of a controlled substance can be shown after ticking a disclaimer on its page, and hidden again in Settings.': '中文界面下，列管物质的剂量可在其页面勾选免责声明后显示，也可在“设置”中重新隐藏',
+    'On a narrow phone, the times under Duration and the reading over its chart no longer run past the edge of the screen.': '在较窄的手机上，“持续时间”下的时间和曲线上的读数不会再超出屏幕边缘',
 };
 
 export default zh;
