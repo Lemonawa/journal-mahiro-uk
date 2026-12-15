@@ -84,3 +84,62 @@ test('Safer use has an address of its own, and one for each topic', () => {
     assert.deepEqual(parse('/safer/nonsense'), { page: 'safer' });
     assert.equal(href({ page: 'safer', topic: 'spray' }), '/safer/spray');
 });
+
+test('a PsyLog file brings its ratings and stomachs, spelled as PsyLog writes them', () => {
+    // As PsyLog for Android exports it: ratings by their raw value, stomach and route by enum name.
+    const android = {
+        experiences: [
+            {
+                title: 'Evening',
+                text: 'calm',
+                creationDate: t0,
+                sortDate: t0,
+                isFavorite: false,
+                ingestions: [{ substanceName: 'Pregabalin', time: t0, endTime: null, creationDate: t0, administrationRoute: 'ORAL', dose: 150, isDoseAnEstimate: false, units: 'mg', stomachFullness: 'QUARTER_FULL' }],
+                ratings: [
+                    { option: 'plusMinus', time: t0 + H, creationDate: t0 + H },
+                    { option: 'twoPlus', time: null, creationDate: t0 + 3 * H },
+                ],
+                timedNotes: [],
+            },
+        ],
+        substanceCompanions: [{ substanceName: 'Pregabalin', color: 'BLUE' }],
+        customSubstances: [],
+        customUnits: [],
+    };
+    const d = parseImport(JSON.stringify(android), n => ({ id: n.toLowerCase(), name: n }))!;
+    assert.equal(d.ingestions[0].stomach, 'quarter');
+    assert.deepEqual(d.feels!.map(f => f.rating), ['±']);
+    assert.equal(d.meta![d.ingestions[0].id].rating, '++');
+    // PsyLog for iOS: the same, in camel case.
+    const ios = JSON.parse(JSON.stringify(android).replace('QUARTER_FULL', 'quarterFull').replace('"ORAL"', '"oral"'));
+    const e = parseImport(JSON.stringify(ios), n => ({ id: n.toLowerCase(), name: n }))!;
+    assert.equal(e.ingestions[0].stomach, 'quarter');
+    assert.equal(e.ingestions[0].route, 'Oral');
+});
+
+test('a dose in the newer Journal’s own unit, with no substance named, takes the substance from the unit', () => {
+    const file = {
+        exportSource: 'iOS Journal',
+        customUnits: [
+            { id: '3', name: 'Pill', unit: 'pill', doseComponents: [{ substanceName: 'Pregabalin', dose: 75, units: 'mg' }] },
+            { id: 4, name: 'Half pill', unit: 'half', doseComponents: [{ customUnitId: 3 }] },
+        ],
+        experiences: [
+            {
+                title: '',
+                text: '',
+                ingestions: [
+                    { substanceName: null, customUnitId: '3', time: t0, administrationRoute: 'ORAL', dose: 2, isDoseAnEstimate: false },
+                    { substanceName: null, customUnitId: 4, time: t0 + H, administrationRoute: 'ORAL', dose: 1, isDoseAnEstimate: false },
+                    { substanceName: null, customUnitId: 99, time: t0 + 2 * H, administrationRoute: 'ORAL', dose: 1, isDoseAnEstimate: false },
+                ],
+            },
+        ],
+    };
+    const d = parseImport(JSON.stringify(file), n => ({ id: n.toLowerCase(), name: n }))!;
+    assert.deepEqual(d.ingestions.map(i => [i.substance, i.dose, i.unit]), [
+        ['pregabalin', 150, 'mg'],
+        ['pregabalin', null, 'mg'],
+    ]);
+});

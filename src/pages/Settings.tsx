@@ -186,7 +186,7 @@ export function Settings({ sub }: { sub?: SettingsSub }) {
             return e ? { id: e.id, name: e.name } : undefined;
         });
         if (!parsed) {
-            setImportNote(tr('This file isn’t a journal exported from here or from PsychonautWiki Journal.'));
+            setImportNote(tr('This file isn’t a journal exported from here, from PsyLog or from PsychonautWiki Journal.'));
             return;
         }
         const { next, added, addedWeights } = merge(journal.data, parsed);
@@ -413,7 +413,7 @@ export function Settings({ sub }: { sub?: SettingsSub }) {
                         <span>
                             <span className={`block ${rowLabel}`}>{tr('Import a journal')}</span>
                             <span className={`block text-xs ${muted} mt-0.5`}>
-                                {tr('A file exported from here, or from PsychonautWiki Journal')}
+                                {tr('A file exported from here, from PsyLog or from PsychonautWiki Journal')}
                             </span>
                         </span>
                         <input

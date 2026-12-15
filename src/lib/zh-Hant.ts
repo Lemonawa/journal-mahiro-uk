@@ -978,7 +978,7 @@ const zh: Record<string, string> = {
     'Delete this session?': '刪除這個場次？',
     'Its one dose goes with it. This can’t be undone.': '其中的 1 筆劑量會一併刪除，無法復原。',
     'All {0} doses in it go with it. This can’t be undone.': '其中的 {0} 筆劑量會一併刪除，無法復原。',
-    'This file isn’t a journal exported from here or from PsychonautWiki Journal.': '此檔案不是從這裡或 PsychonautWiki Journal 匯出的日誌。',
+    'This file isn’t a journal exported from here, from PsyLog or from PsychonautWiki Journal.': '此檔案不是從這裡、PsyLog 或 PsychonautWiki Journal 匯出的日誌。',
     '1 weight': '1 筆體重',
     '{0} weights': '{0} 筆體重',
     'Added {0}.': '已加入 {0}。',
@@ -1015,7 +1015,7 @@ const zh: Record<string, string> = {
     'Pink': '粉紅色',
     'Export the journal': '匯出日誌',
     'Import a journal': '匯入日誌',
-    'A file exported from here, or from PsychonautWiki Journal': '從這裡或 PsychonautWiki Journal 匯出的檔案',
+    'A file exported from here, from PsyLog or from PsychonautWiki Journal': '從這裡、PsyLog 或 PsychonautWiki Journal 匯出的檔案',
     'Delete the journal': '刪除日誌',
     'Delete the journal?': '刪除整個日誌？',
     'It will also be deleted from every device signed in to your account. This action can’t be undone.': '所有登入您帳號的裝置上也會一併刪除。此操作無法復原。',
@@ -2526,6 +2526,8 @@ const zh: Record<string, string> = {
     'A new Drug levels tab in the journal keeps the blood level results of psychiatric medicines, such as lithium, valproic acid or clozapine, and shows each one against the reference range of the AGNP consensus guidelines. Turn it on in Settings, Features.': '日誌新增「血藥濃度」分頁，記錄鋰鹽、丙戊酸、氯氮平等精神科藥物的血藥濃度檢驗結果，並將每次結果與 AGNP 共識指南的參考範圍對照，可在設定的功能中開啟',
     'On a wide screen, the journal is wider, and Overview shows the substance cards three to a row.': '在寬螢幕上，日誌頁變寬了，概覽裡的物質卡片改為每行三張',
     'On a wide screen, the Tolerance tab lists the substances on the left and shows the one you pick on the right, and its percentage appears once.': '在寬螢幕上，耐受性頁左邊列出物質，右邊顯示選中的那一個，百分比只出現一次',
+    'A journal exported from PsyLog can be imported in Settings, Data, Import a journal. In PsyLog and PsychonautWiki Journal files, the ratings, how full the stomach was, and doses in the newer Journal’s own units now come through too.': '現可在設定的資料中匯入 PsyLog 匯出的日誌；匯入 PsyLog 和 PsychonautWiki Journal 檔案時，評分、進食狀態以及新版 Journal 自訂單位下的劑量現也會一併匯入',
+    'Pregabalin’s page has a warning from a reader’s letter: after long-term overdosing, they had seizures at doses that were not very large, the last of them leaving seven stitches in their face.': '普瑞巴林頁面加了一條來自讀者來信的警示：長期過量服用後，在劑量並不算大時也曾癲癇發作，最後一次臉上縫了七針',
 };
 
 export default zh;

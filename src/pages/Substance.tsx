@@ -808,10 +808,10 @@ export function Substance({ id, index, byId }: { id: string; index: IndexEntry[]
                             )}
                             {detail.warnings?.map(w => (
                                 <Advisory
-                                    key={w.url + w.text.slice(0, 24)}
+                                    key={(w.url ?? w.source) + w.text.slice(0, 24)}
                                     meta={
                                         <>
-                                            <Cite className="!mt-0" items={[{ name: citeSentence(dataText(w.source)), url: w.url }]} />
+                                            <Cite className="!mt-0" items={[{ name: citeSentence(dataText(w.source)), url: w.url || undefined }]} />
                                             {w.report && (
                                                 <Link to={{ page: 'report', id: w.report }} className="advisory-report">
                                                     {tr('Read the full report')}

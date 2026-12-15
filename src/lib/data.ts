@@ -268,8 +268,8 @@ export interface Detail {
   advisory?: string;
   /** 'FreeODwiki' where the advisory is its warning, brought along with its doses (scripts/freeodwiki.mjs). */
   advisorySource?: string;
-  /** Warnings added by hand from a case report, each with where it comes from. */
-  warnings?: { text: string; source: string; url: string; report?: string }[];
+  /** Warnings added by hand from a case report or a reader's letter, each with where it comes from (a letter has no url). */
+  warnings?: { text: string; source: string; url?: string; report?: string }[];
   /** A medicine label's warnings, in full, in their own section near the end of the page. */
   labelWarnings?: { text: string; source: string; url?: string }[];
   /** How it's sold in a place, added by hand from that place's own rule. */

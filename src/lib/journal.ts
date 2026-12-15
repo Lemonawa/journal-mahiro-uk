@@ -591,9 +591,10 @@ const ROUTE_NAMES: Record<string, string> = {
     INHALED: 'Inhaled',
 };
 
-/** Reads a file exported from here, or from PsychonautWiki Journal, into
+/** Reads a file exported from here, from PsychonautWiki Journal or from
+ *  PsyLog (which carries on its free version, in the same format) into
  *  ingestions; `resolve` maps a substance name to a catalogue id. Returns
- *  null for a file that is neither. */
+ *  null for a file that is none of these. */
 export function parseImport(text: string, resolve: (name: string) => { id: string; name: string } | undefined): JournalData | null {
     let raw: unknown;
     try {
@@ -622,33 +623,54 @@ export function parseImport(text: string, resolve: (name: string) => { id: strin
             ...(others.length ? { others } : {}),
         };
     }
-    // PsychonautWiki Journal: experiences, each with its ingestions.
+    // PsychonautWiki Journal and PsyLog: experiences, each with its ingestions.
     if (Array.isArray(r.experiences)) {
         const ingestions: Ingestion[] = [];
         const others: OtherDose[] = [];
         const meta: Record<string, SessionMeta> = {};
         const feels: Feeling[] = [];
         const when = (x: unknown) => (typeof x === 'number' ? x : Date.parse(String(x ?? '')));
-        const SHULGIN: Record<string, string> = { MINUS: '-', PLUS_MINUS: '±', PLUS: '+', TWO_PLUS: '++', THREE_PLUS: '+++', FOUR_PLUS: '++++' };
+        // The apps write these as twoPlus, TWO_PLUS or quarterFull, QUARTER_FULL: read without case or underscores.
+        const key = (x: unknown) => String(x ?? '').replace(/_/g, '').toUpperCase();
+        const SHULGIN: Record<string, string> = { MINUS: '-', PLUSMINUS: '±', PLUS: '+', TWOPLUS: '++', THREEPLUS: '+++', FOURPLUS: '++++' };
         const FULL: Record<string, Stomach> = { EMPTY: 'empty', QUARTERFULL: 'quarter', HALFFULL: 'half', FULL: 'full', VERYFULL: 'very' };
+        const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+        const unitId = (x: unknown) => (typeof x === 'number' ? x : typeof x === 'string' && /^\d+$/.test(x) ? Number(x) : null);
         // Its own units ("1 capsule = 40 mg"): a dose in them is counted out into the amount.
-        const units = new Map<number, { name: string; dose: number | null; unit: string; estimate: boolean }>();
+        // The newer Journal names the substance only in the unit's first dose component, which may be another unit.
+        const units = new Map<number, { name: string; substance: string; next: number | null; dose: number | null; unit: string; estimate: boolean }>();
         for (const u of Array.isArray(r.customUnits) ? (r.customUnits as Record<string, unknown>[]) : []) {
-            if (typeof u.id !== 'number') continue;
-            units.set(u.id, {
+            const id = unitId(u.id);
+            if (id == null) continue;
+            const part = Array.isArray(u.doseComponents) && u.doseComponents[0] && typeof u.doseComponents[0] === 'object' ? (u.doseComponents[0] as Record<string, unknown>) : null;
+            units.set(id, {
                 name: String(u.name ?? u.unit ?? ''),
-                dose: typeof u.dose === 'number' && Number.isFinite(u.dose) ? u.dose : null,
-                unit: String(u.originalUnit ?? 'mg'),
+                substance: String(u.substanceName ?? part?.substanceName ?? '').trim(),
+                next: unitId(part?.customUnitId),
+                dose: num(u.dose) ?? num(part?.dose),
+                unit: String(u.originalUnit ?? part?.units ?? 'mg'),
                 estimate: !!u.isEstimate,
             });
         }
+        // The substance a unit is of, following a unit made of another unit.
+        const substanceOf = (id: number) => {
+            const seen = new Set<number>();
+            for (let at: number | null = id; at != null && !seen.has(at); ) {
+                seen.add(at);
+                const u = units.get(at);
+                if (!u) break;
+                if (u.substance) return u.substance;
+                at = u.next;
+            }
+            return '';
+        };
         for (const e of r.experiences as Record<string, unknown>[]) {
             const title = typeof e.title === 'string' ? e.title : '';
             const text = typeof e.text === 'string' ? e.text : '';
             const ratings = Array.isArray(e.ratings) ? (e.ratings as Record<string, unknown>[]) : [];
             // Its overall rating is the session's; without one, the last rating given along the way is.
             const overall = ratings.find(x => !Number.isFinite(when(x.time))) ?? ratings[ratings.length - 1];
-            const rating = overall ? SHULGIN[String(overall.option ?? '')] : undefined;
+            const rating = overall ? SHULGIN[key(overall.option)] : undefined;
             const loc = e.location && typeof e.location === 'object' ? (e.location as Record<string, unknown>) : null;
             const place = loc && typeof loc.name === 'string' ? loc.name.trim() : '';
             const lat = loc && typeof loc.latitude === 'number' && Number.isFinite(loc.latitude) ? loc.latitude : undefined;
@@ -657,7 +679,7 @@ export function parseImport(text: string, resolve: (name: string) => { id: strin
             // Each rating and note given at a time is a feeling at that time.
             for (const x of ratings) {
                 const time = when(x.time);
-                const mark = SHULGIN[String(x.option ?? '')];
+                const mark = SHULGIN[key(x.option)];
                 if (Number.isFinite(time) && mark) feels.push({ id: newId(), time, rating: mark });
             }
             for (const x of Array.isArray(e.timedNotes) ? (e.timedNotes as Record<string, unknown>[]) : []) {
@@ -667,15 +689,16 @@ export function parseImport(text: string, resolve: (name: string) => { id: strin
             }
             const firstOfThis = ingestions.length;
             (Array.isArray(e.ingestions) ? (e.ingestions as Record<string, unknown>[]) : []).forEach(x => {
-                const named = String(x.substanceName ?? '').trim();
+                const uid = unitId(x.customUnitId);
+                const named = String(x.substanceName ?? '').trim() || (uid != null ? substanceOf(uid) : '');
                 const time = when(x.time);
                 if (!named || !Number.isFinite(time)) return;
                 const hit = resolve(named);
                 let note = String(x.notes ?? '').trim();
-                let dose = typeof x.dose === 'number' && Number.isFinite(x.dose) ? x.dose : null;
+                let dose = num(x.dose);
                 let unit = String(x.units ?? 'mg');
                 let estimate = !!x.isDoseAnEstimate;
-                const u = typeof x.customUnitId === 'number' ? units.get(x.customUnitId) : undefined;
+                const u = uid != null ? units.get(uid) : undefined;
                 if (u) {
                     // 2 capsules of 40 mg: 80 mg, with the count kept in the note.
                     const count = dose;
@@ -686,7 +709,7 @@ export function parseImport(text: string, resolve: (name: string) => { id: strin
                     note = note ? `${said}. ${note}` : said;
                 }
                 const end = when(x.endTime);
-                const stomach = FULL[String(x.stomachFullness ?? '').toUpperCase()];
+                const stomach = FULL[key(x.stomachFullness)];
                 const dose1: Ingestion = {
                     id: newId(),
                     substance: hit?.id ?? named,
