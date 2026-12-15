@@ -2424,6 +2424,8 @@ const zh: Record<string, string> = {
     'No session is pinned to a place yet. On a session’s page, Pin location records where you are.': '尚无记录位置的场次，可在场次页面点击“定位”记录当前位置',
     'Not using alone': '陪同',
     'One spray is {0} mL.': '单喷体积 {0} mL',
+    'On a phone, the three figures at the top of a substance’s history no longer run into each other when the time since the last dose is long.': '手机上，某物质用药历史顶部的三个数字在距上次用药的时间较长时不再互相重叠',
+    'On a session’s page, the name and place fields are the same width and sit closer together, with the pin at the start of the place and Pin location on its line.': '场次页面的名称和地点两栏现在等宽、靠得更近，定位图标在地点前面，定位按钮在同一行上',
     'Pin location': '定位',
     'Pinned': '已定位',
     'Place': '地点',

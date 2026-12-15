@@ -42,28 +42,35 @@ export function PlaceField({
             { enableHighAccuracy: false, timeout: 15_000, maximumAge: 10 * 60_000 },
         );
     };
+    // One rule under the whole row: the pin leads the words, and the button
+    // to pin the device sits on the same line at its end, so this field and
+    // the name above it are the same width.
     return (
-        <div className="-mt-2 mb-4">
-            <div className="flex items-center gap-2">
+        <div>
+            <div className="relative">
+                <span className={`pointer-events-none absolute start-0 inset-y-0 flex items-center pt-[0.625rem] pb-2 ${pinned ? 'text-[var(--text)]' : 'text-[var(--text-muted)]'}`}>
+                    <Pin size={15} />
+                </span>
                 <input
-                    className={`input-base flex-1 min-w-0 text-sm ${place ? 'is-inked' : ''}`}
+                    className={`input-base ps-[1.375rem] pe-24 text-sm ${place ? 'is-inked' : ''}`}
                     placeholder={tr('Place')}
                     aria-label={tr('Place')}
                     value={place ?? ''}
                     onChange={e => onChange({ place: e.target.value })}
                 />
-                {pinned ? (
-                    <button type="button" className={`${headerAction} -me-2.5 tabular-nums`} onClick={() => onChange({ lat: undefined, lon: undefined })} aria-label={tr('Clear location')}>
-                        <Pin size={16} />
-                        {tr('Pinned')}
-                        <Close size={14} />
-                    </button>
-                ) : (
-                    <button type="button" className={`${headerAction} -me-2.5`} onClick={ask} disabled={asking}>
-                        {asking ? <WaitMark /> : <Pin size={16} />}
-                        {tr('Pin location')}
-                    </button>
-                )}
+                <div className="absolute end-0 inset-y-0 flex items-center pt-[0.625rem] pb-2">
+                    {pinned ? (
+                        <button type="button" className={`${headerAction} -me-2.5 h-7 tabular-nums text-xs`} onClick={() => onChange({ lat: undefined, lon: undefined })} aria-label={tr('Clear location')}>
+                            {tr('Pinned')}
+                            <Close size={13} />
+                        </button>
+                    ) : (
+                        <button type="button" className={`${headerAction} -me-2.5 h-7 text-xs text-[var(--text-muted)]`} onClick={ask} disabled={asking}>
+                            {asking && <WaitMark />}
+                            {tr('Pin location')}
+                        </button>
+                    )}
+                </div>
             </div>
             {failed && <p className="mt-1.5 text-xs text-[var(--text-muted)]">{tr('This device didn’t say where it is. You can allow location for this site in the browser’s settings.')}</p>}
         </div>

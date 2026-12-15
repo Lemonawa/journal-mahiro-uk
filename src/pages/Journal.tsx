@@ -1145,19 +1145,22 @@ function SessionPage({ id, index, byId, pane }: { id: string; index: IndexEntry[
                     </div>
                 </div>
 
-                <input
-                    className={`input-base w-full mb-4 text-base font-medium ${meta.title ? 'is-inked' : ''}`}
-                    placeholder={tr('Name this session')}
-                    aria-label={tr('Session name')}
-                    value={meta.title ?? ''}
-                    onChange={e => setMeta(s.id, { title: e.target.value })}
-                />
-                <PlaceField
-                    place={meta.place}
-                    lat={meta.lat}
-                    lon={meta.lon}
-                    onChange={p => setMeta(s.id, p)}
-                />
+                {/* Name and place as one block: two rules of the same width, close together. */}
+                <div className="mb-6">
+                    <input
+                        className={`input-base w-full text-[1.0625rem] font-medium ${meta.title ? 'is-inked' : ''}`}
+                        placeholder={tr('Name this session')}
+                        aria-label={tr('Session name')}
+                        value={meta.title ?? ''}
+                        onChange={e => setMeta(s.id, { title: e.target.value })}
+                    />
+                    <PlaceField
+                        place={meta.place}
+                        lat={meta.lat}
+                        lon={meta.lon}
+                        onChange={p => setMeta(s.id, p)}
+                    />
+                </div>
 
                 {/* The night itself first: drawn large, and over the whole screen on a tap. */}
                 <SessionChartLarge doses={chartDoses(s, details, color)} now={now} title={meta.title || dayLabel(s.start)} marks={felt}>
@@ -1629,20 +1632,30 @@ function SubstanceHistory({ id, byId }: { id: string; byId: Map<string, IndexEnt
                     </>
                 ) : (
                     <>
-                        <div className="grid grid-cols-3 gap-3 mb-8">
-                            {[
+                        {(() => {
+                            const figures = [
                                 [since(doses[0].time, now), tr('since last dose')],
                                 [sameUnit && amounts.length ? `${fmtDose(total)} ${sameUnit}` : String(sessions.length), sameUnit && amounts.length ? tr('in all') : tr('sessions')],
                                 [sameUnit && amounts.length ? `${fmtDose(total / amounts.length)} ${sameUnit}` : String(doses.length), sameUnit && amounts.length ? tr('on average') : tr('doses')],
-                            ].map(([v, l]) => (
-                                <div key={l}>
-                                    <div className="font-display font-light text-[1.5rem] leading-tight tracking-[-0.02em] tabular-nums text-[var(--text)]">
-                                        <Roll text={v} />
-                                    </div>
-                                    <div className={`mt-0.5 text-xs ${muted}`}>{l}</div>
+                            ];
+                            // On a phone the three share one line, each as wide as its
+                            // figure: when together they're too long for it at full size
+                            // ("4 小時 15 分鐘" beside "3300 mg"), all three come down a step.
+                            const ems = figures.reduce((n, [v]) => n + [...v].reduce((m, ch) => m + (/[\u3000-\u9fff]/.test(ch) ? 1 : 0.56), 0), 0);
+                            const size = ems > 12.5 ? 'max-sm:text-[1.25rem]' : '';
+                            return (
+                                <div className="mb-8 flex flex-wrap justify-between gap-x-4 gap-y-4 sm:grid sm:grid-cols-3 sm:gap-3">
+                                    {figures.map(([v, l]) => (
+                                        <div key={l}>
+                                            <div className={`whitespace-nowrap font-display font-light text-[1.5rem] ${size} leading-tight tracking-[-0.02em] tabular-nums text-[var(--text)]`}>
+                                                <Roll text={v} />
+                                            </div>
+                                            <div className={`mt-0.5 text-xs ${muted}`}>{l}</div>
+                                        </div>
+                                    ))}
                                 </div>
-                            ))}
-                        </div>
+                            );
+                        })()}
 
                         <LimitEditor id={id} unit={sameUnit ?? undefined} />
 
