@@ -37,6 +37,8 @@ import { IngestionForm } from '../components/IngestionForm';
 import { DoseLink } from '../components/DoseLink';
 import { useFeature } from '../lib/features';
 import type { JournalView } from '../lib/routes';
+import { SHORTER, SubstanceInterval, dayNumber } from '../components/UsageTrend';
+import { trendOf } from '../lib/intervals';
 import { JournalOverview, OverviewWeight } from '../components/JournalOverview';
 import { ShareNight } from '../components/ShareNight';
 import { ProductForm } from '../components/ProductForm';
@@ -1463,6 +1465,7 @@ function Stats({ byId, now }: { byId: Map<string, IndexEntry>; now: number }) {
         return m;
     }, [tolDoses, details, now]);
     const tolOf = (k: string) => levels.get(k) ?? levels.get(activeIngredientOf(k));
+    const gapsLately = useMemo(() => new Map(order.map(k => [k, trendOf(data.ingestions, k, now)])), [data.ingestions, order.join('|'), now]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return (
         <div>
@@ -1519,6 +1522,15 @@ function Stats({ byId, now }: { byId: Map<string, IndexEntry>; now: number }) {
                                         <span className="min-w-0 flex-1">
                                             <span className={`block truncate text-sm font-medium transition-colors duration-300 ${b && !n ? muted : on}`}>{r.name}</span>
                                             <span className={`mt-0.5 block truncate text-xs ${muted}`}>{isZh() ? tr('Last {0}', { 0: ago(r.last, now, true) }) : ago(r.last, now, true)}</span>
+                                            {(() => {
+                                                // How often lately: the average gap of the last four weeks, in coral when clearly shorter than before.
+                                                const t = gapsLately.get(k);
+                                                return t?.recent != null ? (
+                                                    <span className={`mt-0.5 block truncate text-xs tabular-nums ${t.change === 'shorter' ? SHORTER : muted}`} title={tr('Interval, last 4 weeks')}>
+                                                        {tr('Every {0} days', { 0: dayNumber(t.recent) })}
+                                                    </span>
+                                                ) : null;
+                                            })()}
                                         </span>
                                         {pct !== null && <ToleranceRing pct={pct} />}
                                     </span>
@@ -1656,6 +1668,8 @@ function SubstanceHistory({ id, byId }: { id: string; byId: Map<string, IndexEnt
                                 </div>
                             );
                         })()}
+
+                        <SubstanceInterval id={id} now={now} />
 
                         <LimitEditor id={id} unit={sameUnit ?? undefined} />
 
