@@ -2429,6 +2429,7 @@ const zh: Record<string, string> = {
     'On a phone, the three figures at the top of a substance’s history no longer run into each other when the time since the last dose is long.': '手机上，某物质用药历史顶部的三个数字在距上次用药的时间较长时不再互相重叠',
     'In the journal, a dose, a weighing or a drug level that is folded shut, and the Add form when closed, now fold away smoothly instead of disappearing at once.': '日志里收起一笔用药、体重或血药浓度记录，以及关闭新增表单时，现在会平顺地收合，不再一下子消失',
     'On an iPad held sideways or a computer, the session on the right of the Log tab now ends at the bottom of the screen, so its end can always be scrolled to, and it no longer slides up and leaves an empty space below at the end of a long list.': '在横放的 iPad 或电脑上，记录分页右侧的场次现在到屏幕底部为止，总能滚动到它的结尾，列表很长时滚到底也不会再往上滑、在下方留出一块空白',
+    'When you move along a chart, the time in its reading now changes together with the line, instead of rolling behind it, and minutes go from 59 to 00 without passing through 60 to 90.': '在曲线图上移动时，读数里的时间现在和竖线同步变化，不再滚动着落在后面，分钟数从 59 到 00 也不再经过 60 到 90',
     'On a session’s page, Doses comes right under the chart and before Feelings, and the name and place fields sit at the bottom, above Delete this session.': '场次页面的用药记录移到曲线图下方、感受记录之前，名称和地点两栏放在最下面，在删除这个场次上方',
     'On a session’s page, the name and place fields are the same width and sit closer together, with the pin at the start of the place and Pin location on its line.': '场次页面的名称和地点两栏现在等宽、靠得更近，定位图标在地点前面，定位按钮在同一行上',
     'Pin location': '定位',

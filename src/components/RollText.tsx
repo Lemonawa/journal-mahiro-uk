@@ -9,6 +9,8 @@ import { Odometer, bump, bumpRate } from './Odometer';
    the DOM each frame. */
 
 const MS = 560;
+/** Changes closer together than this are a pointer sweeping, not one step. */
+const STREAM_MS = 560;
 const PAD_Y = 0.6; // em past the line, top and bottom, for the text to fade through
 const BOUNCE = 0.08; // of a step: how far the line runs past before it settles
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
@@ -126,16 +128,34 @@ export function RollText({
  *  slides over as the number gets longer or shorter), and when the words
  *  change too the whole line rolls. Use it wherever a number on screen can
  *  change while it is looked at. */
-export function Roll({ text, dir, className }: { text: string | number; dir?: 1 | -1; className?: string }) {
+export function Roll({
+    text,
+    dir,
+    follow,
+    className,
+}: {
+    text: string | number;
+    dir?: 1 | -1;
+    /** Read off a pointer (a chart's readout): while it changes quicker than
+     *  a roll, every digit is the value at once, so the time never trails the
+     *  line it reads; a single change after a rest still rolls. */
+    follow?: boolean;
+    className?: string;
+}) {
     const s = String(text);
     const parts = s.split(/(\d+)/);
     // Words with the digits taken out: while these stay, only the digits roll.
     const shape = parts.map((p, i) => (i % 2 ? '#' : p)).join('');
     const prev = useRef(s);
     const way = useRef<1 | -1>(1);
+    const changed = useRef(0);
+    const quick = useRef(false);
     if (prev.current !== s) {
         way.current = dir ?? dirOf(prev.current, s);
         prev.current = s;
+        const now = performance.now();
+        quick.current = now - changed.current < STREAM_MS;
+        changed.current = now;
     }
     return (
         <RollText text={s} rollKey={shape} dir={dir} className={className}>
@@ -144,7 +164,21 @@ export function Roll({ text, dir, className }: { text: string | number; dir?: 1 
                 const before = parts[i - 1] ?? '';
                 // Minutes, seconds and decimals keep their leading zeros.
                 const fixed = p.length > 1 && (p[0] === '0' || /[.,:]$/.test(before));
-                return <Odometer key={shape + i} value={Number(p)} decimals={0} places={p.length} fixed={fixed} bounce dir={way.current} />;
+                // Minutes and seconds carry at 60.
+                const sixty = p.length === 2 && before.endsWith(':');
+                return (
+                    <Odometer
+                        key={shape + i}
+                        value={Number(p)}
+                        decimals={0}
+                        places={p.length}
+                        fixed={fixed}
+                        topBase={sixty ? 6 : undefined}
+                        instant={follow && quick.current}
+                        bounce
+                        dir={way.current}
+                    />
+                );
             })}
         </RollText>
     );

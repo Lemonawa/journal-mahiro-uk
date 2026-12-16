@@ -275,7 +275,7 @@ export function ToleranceChart({
                     {T !== null && (
                         <div className="chart-readout pointer-events-none absolute top-1" style={onRight ? { left: cx! + 10 } : { right: W - cx! + 10 }} aria-live="polite">
                             <p className="font-medium tabular-nums text-[var(--text)]">
-                                <Roll text={dayText(T)} />
+                                <Roll follow text={dayText(T)} />
                             </p>
                             {rows.map(r => (
                                 <p key={r.id} className="flex items-center gap-1.5 whitespace-nowrap text-[var(--text-muted)]">

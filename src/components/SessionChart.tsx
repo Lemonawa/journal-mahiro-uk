@@ -324,7 +324,7 @@ export function SessionChart({ doses, now, height = H0, corner, marks }: { doses
                     style={onRight ? { left: cx! + 10 } : { right: W - cx! + 10 }}
                     aria-live="polite"
                 >
-                    <p className="font-medium tabular-nums text-[var(--text)]"><Roll text={clock(T)} />
+                    <p className="font-medium tabular-nums text-[var(--text)]"><Roll follow text={clock(T)} />
                     </p>
                     {reading.map(r => (
                         <p key={r.d.id} className="flex items-center gap-1.5 whitespace-nowrap text-[var(--text-muted)]">

@@ -48,7 +48,7 @@ interface Nodes {
     shown: string; // what's painted, to skip writes that change nothing
 }
 
-const mod10 = (n: number) => ((Math.floor(n) % 10) + 10) % 10;
+const wrap = (n: number, r: number) => ((Math.floor(n) % r) + r) % r;
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const easeOutRate = (t: number) => 3 * (1 - t) ** 2;
 /** Slow in, slow out: for a number that moves on its own, not under a finger. */
@@ -72,6 +72,7 @@ export function Odometer({
     bounce = false,
     fixed = false,
     dir,
+    topBase,
     className,
 }: {
     value: number;
@@ -92,6 +93,9 @@ export function Odometer({
     /** Roll every reel this way, whatever this number did (one part of a
      *  longer value, such as the minutes of a time). */
     dir?: 1 | -1;
+    /** The first place counts only to this, then carries (6 for the tens of
+     *  minutes, so 59 rolls on to 00 and never through 60 to 90). */
+    topBase?: number;
     className?: string;
 }) {
     const ms = rollMs ?? (bounce ? BOUNCE_MS : ROLL_MS);
@@ -108,6 +112,9 @@ export function Odometer({
     const start = useRef(0);
     const em = useRef(48);
 
+    // How far place k counts before it carries.
+    const base = (k: number) => (topBase && k === places - 1 ? topBase : 10);
+
     // Place k counts from the right: 0 is the last digit shown.
     const digit = (k: number, n: number) => Math.floor(n / 10 ** k) % 10;
     const open = (k: number, n: number) => (fixed && k < places) || k <= decimals || Math.floor(n / 10 ** k) > 0 ? 1 : 0;
@@ -116,16 +123,16 @@ export function Odometer({
         const r = reels.current[k];
         const n = nodes.current[k];
         if (!r || !n?.slot || !n.reel || !n.a || !n.b) return;
-        const base = Math.floor(r.pos + 1e-6);
-        const frac = Math.max(0, r.pos - base);
+        const at = Math.floor(r.pos + 1e-6);
+        const frac = Math.max(0, r.pos - at);
         // Speed in digits per millisecond → how far the digits move in a frame.
         const perFrame = speed * 16.7 * em.current * CELL;
         const blur = Math.min(Math.max(MAX_BLUR, MAX_BLUR_EM * em.current), perFrame * 0.16);
-        const key = `${base}|${frac.toFixed(4)}|${r.vis.toFixed(3)}|${blur.toFixed(2)}`;
+        const key = `${at}|${frac.toFixed(4)}|${r.vis.toFixed(3)}|${blur.toFixed(2)}`;
         if (key === n.shown) return;
         n.shown = key;
-        n.a.textContent = String(mod10(base));
-        n.b.textContent = String(mod10(base + 1));
+        n.a.textContent = String(wrap(at, base(k)));
+        n.b.textContent = String(wrap(at + 1, base(k)));
         n.reel.style.transform = frac > 1e-4 ? `translate3d(0, ${(-frac * CELL).toFixed(4)}em, 0)` : '';
         n.slot.style.width = r.vis >= 1 ? '' : `calc(${r.vis.toFixed(4)}ch + ${2 * PAD_X}em)`;
         n.slot.style.opacity = r.vis >= 1 ? '' : r.vis.toFixed(3);
@@ -158,7 +165,7 @@ export function Odometer({
             r.pos = r.from + d * e + kick * bump(t);
             r.vis = r.vFrom + (r.vTo - r.vFrom) * e;
             if (t >= 1) {
-                r.pos = r.from = r.to = mod10(Math.round(r.to));
+                r.pos = r.from = r.to = wrap(Math.round(r.to), base(k));
                 r.vis = r.vFrom = r.vTo;
             }
             paint(k, t >= 1 ? 0 : Math.abs(d * rate + (kick * bumpRate(t)) / ms));
@@ -172,7 +179,8 @@ export function Odometer({
         reels.current.forEach((r, k) => {
             const d = digit(k, to);
             const pos = r.pos;
-            const delta = up ? (((d - pos) % 10) + 10) % 10 : -((((pos - d) % 10) + 10) % 10);
+            const R = base(k);
+            const delta = up ? (((d - pos) % R) + R) % R : -((((pos - d) % R) + R) % R);
             r.from = pos;
             r.to = pos + (Math.abs(delta) < 1e-6 ? 0 : delta);
             r.vFrom = r.vis;
