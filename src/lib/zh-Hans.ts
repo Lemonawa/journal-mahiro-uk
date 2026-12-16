@@ -2563,11 +2563,15 @@ const zh: Record<string, string> = {
     'Interval before': '此前间隔',
     'A week, last 4 weeks': '近 4 周周均',
     'Uses a week, last 4 weeks': '近 4 周每周次数',
-    'Days between uses': '两次使用之间的天数',
+    'Days between uses; press and slide along it to read each one': '两次使用之间的天数；按住并沿线滑动可读取每一次',
+    'Uses each week; press and slide along it to read each week': '每周次数；按住并沿线滑动可读取每一周',
+    'Amount each week; press and slide along it to read each week': '每周用量；按住并沿线滑动可读取每一周',
+    'since the use before': '距上一次使用',
     'Weekly amount': '每周用量',
     'Uses a week': '每周次数',
     'This week': '本周',
     'On Overview, each substance card says how many days apart it was used over the last 4 weeks, in coral when that is clearly shorter than before. A substance’s history shows the days between uses and the amount each week over the last 12 weeks, both as lines.': '概览的每张物质卡片会显示近 4 周平均每几天使用一次，明显比之前频繁时以珊瑚色标出，物质的历史页新增近 12 周的使用间隔和每周用量折线',
+    'A substance’s Interval and weekly charts are drawn at the size of the page, as smooth lines that start where its uses do. A press and a slide along them reads each use or week.': '物质历史页的“间隔”和每周图表改为按页面宽度绘制，以平滑曲线从首次使用处开始，按住并沿线滑动可读取每一次使用或每一周',
 };
 
 export default zh;

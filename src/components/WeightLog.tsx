@@ -155,7 +155,7 @@ export type RangeId = (typeof RANGES)[number]['id'];
 /* A smooth line through the points that never swings above or below them
    (monotone cubic, Fritsch–Carlson), so a weight that only went down is
    never drawn as having gone up in between. */
-function smoothPath(pts: { x: number; y: number }[]): string {
+export function smoothPath(pts: { x: number; y: number }[]): string {
     const n = pts.length;
     if (n === 0) return '';
     if (n === 1) return `M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
@@ -176,7 +176,7 @@ function smoothPath(pts: { x: number; y: number }[]): string {
     return d;
 }
 
-function niceStep(raw: number) {
+export function niceStep(raw: number) {
     const p = Math.pow(10, Math.floor(Math.log10(raw)));
     const f = raw / p;
     return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
