@@ -180,14 +180,20 @@ export function Odometer({
             const d = digit(k, to);
             const pos = r.pos;
             const R = base(k);
-            const delta = up ? (((d - pos) % R) + R) % R : -((((pos - d) % R) + R) % R);
+            // A reel caught in its bounce has run a little past its digit: if
+            // that is still the digit wanted, it settles back rather than
+            // going all the way round again.
+            const past = up ? (((pos - d) % R) + R) % R : (((d - pos) % R) + R) % R;
+            const delta = past > 1e-6 && past < 0.5 ? (up ? -past : past) : up ? (((d - pos) % R) + R) % R : -((((pos - d) % R) + R) % R);
             r.from = pos;
             r.to = pos + (Math.abs(delta) < 1e-6 ? 0 : delta);
             r.vFrom = r.vis;
             r.vTo = open(k, to);
         });
         start.current = performance.now();
-        if (!raf.current) raf.current = requestAnimationFrame(frame);
+        // Restarted with this render's frame, so a new roll length takes hold.
+        stop();
+        raf.current = requestAnimationFrame(frame);
     };
 
     useLayoutEffect(() => {

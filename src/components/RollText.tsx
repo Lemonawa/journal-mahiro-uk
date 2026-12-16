@@ -11,6 +11,8 @@ import { Odometer, bump, bumpRate } from './Odometer';
 const MS = 560;
 /** Changes closer together than this are a pointer sweeping, not one step. */
 const STREAM_MS = 560;
+/** The shortest roll while following a pointer: still seen as a roll. */
+const MIN_MS = 90;
 const PAD_Y = 0.6; // em past the line, top and bottom, for the text to fade through
 const BOUNCE = 0.08; // of a step: how far the line runs past before it settles
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
@@ -137,8 +139,10 @@ export function Roll({
     text: string | number;
     dir?: 1 | -1;
     /** Read off a pointer (a chart's readout): while it changes quicker than
-     *  a roll, every digit is the value at once, so the time never trails the
-     *  line it reads; a single change after a rest still rolls. */
+     *  a roll, each roll is as short as the time since the last change, so
+     *  the digits still roll and bounce but land before the next one and
+     *  never trail the line they read; a single change after a rest rolls
+     *  at full length. */
     follow?: boolean;
     className?: string;
 }) {
@@ -149,12 +153,13 @@ export function Roll({
     const prev = useRef(s);
     const way = useRef<1 | -1>(1);
     const changed = useRef(0);
-    const quick = useRef(false);
+    const pace = useRef<number | undefined>(undefined);
     if (prev.current !== s) {
         way.current = dir ?? dirOf(prev.current, s);
         prev.current = s;
         const now = performance.now();
-        quick.current = now - changed.current < STREAM_MS;
+        const gap = now - changed.current;
+        pace.current = gap < STREAM_MS ? Math.max(MIN_MS, gap) : undefined;
         changed.current = now;
     }
     return (
@@ -174,7 +179,7 @@ export function Roll({
                         places={p.length}
                         fixed={fixed}
                         topBase={sixty ? 6 : undefined}
-                        instant={follow && quick.current}
+                        rollMs={follow ? pace.current : undefined}
                         bounce
                         dir={way.current}
                     />
