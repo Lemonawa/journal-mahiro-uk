@@ -130,15 +130,26 @@ export const SESSION_GAP = 12 * 3600_000;
 export const PALETTE = [
     'oklch(62% 0.13 40)', // terracotta
     'oklch(60% 0.12 250)', // sky
-    'oklch(62% 0.12 150)', // sage
-    'oklch(70% 0.13 80)', // sand
+    'oklch(70% 0.13 162)', // mint
+    'oklch(70% 0.13 355)', // pink
     'oklch(58% 0.14 330)', // plum
     'oklch(62% 0.11 195)', // teal
     'oklch(58% 0.15 20)', // rose
-    'oklch(64% 0.12 110)', // olive
+    'oklch(72% 0.1 228)', // pale blue
     'oklch(55% 0.13 285)', // indigo
     'oklch(66% 0.12 60)', // amber
 ];
+
+/* Colours the palette once had, and what a substance given one wears now:
+   the sage, sand and olive read muddy, so a journal kept before they went
+   comes back in mint, pink and pale blue. */
+const RETIRED: Record<string, string> = {
+    'oklch(62% 0.12 150)': PALETTE[2],
+    'oklch(70% 0.13 80)': PALETTE[3],
+    'oklch(64% 0.12 110)': PALETTE[7],
+};
+const recolored = (colors: Record<string, string>) =>
+    Object.fromEntries(Object.entries(colors).map(([k, c]) => [k, RETIRED[c] ?? c]));
 
 function empty(): JournalData {
     return { v: 1, ingestions: [], colors: {} };
@@ -160,7 +171,7 @@ export function cleanJournal(raw: unknown): JournalData {
         v: 1,
         ingestions: d.ingestions.filter(valid),
         weights: Array.isArray(d.weights) ? d.weights.filter(validWeight) : [],
-        colors: obj(d.colors) as Record<string, string>,
+        colors: recolored(obj(d.colors) as Record<string, string>),
         meta: obj(d.meta) as Record<string, SessionMeta>,
         gone: obj(d.gone) as Record<string, number>,
         ...(d.hrt && typeof d.hrt === 'object' ? { hrt: d.hrt } : {}),
@@ -615,7 +626,7 @@ export function parseImport(text: string, resolve: (name: string) => { id: strin
             v: 1,
             ingestions,
             weights,
-            colors: (r.colors as Record<string, string>) ?? {},
+            colors: recolored((r.colors as Record<string, string>) ?? {}),
             meta: (r.meta as Record<string, SessionMeta>) ?? {},
             ...(hrt ? { hrt } : {}),
             ...(levels.length ? { levels } : {}),
