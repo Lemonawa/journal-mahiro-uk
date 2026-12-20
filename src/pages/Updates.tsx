@@ -15,6 +15,10 @@ interface Day {
 
 const days = (): Day[] => [
     {
+        date: '2026-12-20',
+        lines: [tr('Going back by swiping in from the edge of the screen now shows the page you go back to once, instead of the page you left sliding away a second time.')],
+    },
+    {
         date: '2026-12-16',
         lines: [tr('A substance’s Interval and weekly charts are drawn at the size of the page, as smooth lines that start where its uses do. A press and a slide along them reads each use or week.'), tr('When you move along a chart, the time in its reading still rolls, but each roll is as quick as your movement, so it keeps up with the line instead of falling behind, and minutes go from 59 to 00 without passing through 60 to 90.'), tr('On a session’s page, Doses comes right under the chart and before Feelings, and the name and place fields sit at the bottom, above Delete this session.'), tr('In the journal, a dose, a weighing or a drug level that is folded shut, and the Add form when closed, now fold away smoothly instead of disappearing at once.'), tr('In the journal, a substance that was sage green, sand yellow or olive is now mint green, pink or pale blue, and substances added from now on are given these colours too.'), tr('On an iPad held sideways or a computer, the session on the right of the Log tab now ends at the bottom of the screen, so its end can always be scrolled to, and it no longer slides up and leaves an empty space below at the end of a long list.')],
     },

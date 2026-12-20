@@ -101,13 +101,46 @@ export const cameBack = () => returned;
 /** Which history entry is showing, to keep its scroll by. */
 export const entryKey = () => `${entry().depth ?? 0}:${here()}`;
 
-window.addEventListener('popstate', () => {
+/* Back by the browser's own gesture (a swipe in from the screen's edge in
+   Safari on iPhone and iPad, or a swipe on a trackpad) has already slid the
+   page away by the time the site hears of it. Sliding it away again here
+   showed the old page come back and leave a second time, so a Back made by
+   the gesture just shows the page it lands on. Browsers that say so mark it
+   on the event (hasUAVisualTransition); Safari doesn't yet, so a touch that
+   began at the screen's edge counts too. The back arrow's own Back always
+   slides. */
+const EDGE = 28;
+let edgeTouch = false;
+let edgeTouchEnded = 0;
+window.addEventListener(
+    'touchstart',
+    e => {
+        const x = e.touches[0]?.clientX ?? EDGE;
+        edgeTouch = x < EDGE || x > window.innerWidth - EDGE;
+    },
+    { passive: true, capture: true },
+);
+const touchDone = () => {
+    if (edgeTouch) edgeTouchEnded = performance.now();
+    edgeTouch = false;
+};
+window.addEventListener('touchend', touchDone, { passive: true, capture: true });
+window.addEventListener('touchcancel', touchDone, { passive: true, capture: true });
+let ownBack = false;
+
+window.addEventListener('popstate', ev => {
+    const byGesture =
+        !ownBack &&
+        ((ev as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition === true ||
+            edgeTouch ||
+            performance.now() - edgeTouchEnded < 1000);
+    ownBack = false;
     if (here() === currentPath) return;
     returned = true;
     const e = entry();
     depth = e.depth ?? 0;
     via = e.via ?? null;
-    runViewMove('pop', sync);
+    runViewMove(byGesture ? 'none' : 'pop', sync);
 });
 
 /** Opens a page. A tab chosen from the bar passes `via: 'tab'`; anything
@@ -150,7 +183,10 @@ export function useOpenedFromLink(): boolean {
 }
 
 export function back() {
-    if (depth > 0) history.back();
+    if (depth > 0) {
+        ownBack = true;
+        history.back();
+    }
     else go({ page: 'home' }, { replace: true });
 }
 
