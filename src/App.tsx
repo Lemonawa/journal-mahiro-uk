@@ -23,6 +23,8 @@ import { Substance } from './pages/Substance';
 import { StructurePage } from './components/StructureViewer';
 import { Xunxun } from './pages/Xunxun';
 import { XUNXUN_ID } from './lib/xunxun';
+import { Hujintao } from './pages/Hujintao';
+import { HU_ID } from './lib/hujintao';
 import { Report } from './pages/Report';
 import { StructuresGuide } from './pages/Structures';
 import { Now } from './pages/Now';
@@ -198,6 +200,8 @@ function AppContent() {
                             </div>
                         ) : route.page === 'substance' && route.id === XUNXUN_ID ? (
                             <Xunxun />
+                        ) : route.page === 'substance' && route.id === HU_ID ? (
+                            <Hujintao />
                         ) : route.page === 'substance' && route.structure ? (
                             <StructurePage id={route.id} index={index} />
                         ) : route.page === 'substance' ? (

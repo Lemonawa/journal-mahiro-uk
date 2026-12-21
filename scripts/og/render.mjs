@@ -57,6 +57,7 @@ await fs.writeFile(
         `export { default as hansWords } from ${JSON.stringify(path.join(ROOT, 'src/lib/zh-Hans.ts'))};`,
         `export { default as hansData, terms as hansTerms } from ${JSON.stringify(path.join(ROOT, 'src/lib/zh-Hans-data.ts'))};`,
         `export { PICTURES, XUNXUN_ID, xunxunName, xunxunWhat } from ${JSON.stringify(path.join(ROOT, 'src/lib/xunxun.ts'))};`,
+        `export { HU_ID, HU_PICTURE, huName, huWhat } from ${JSON.stringify(path.join(ROOT, 'src/lib/hujintao.ts'))};`,
         // The doodle of a dosage form, as the site draws it where there is no structure.
         `import { createElement } from 'react';`,
         `import { renderToStaticMarkup } from 'react-dom/server';`,
@@ -292,6 +293,26 @@ if (!only.length || only.includes(lib.XUNXUN_ID)) {
                 lang,
             },
             `${lib.XUNXUN_ID}${variant}.png`,
+        );
+        n++;
+    }
+    lib.speak('en', null);
+}
+
+// 胡锦涛, as 寻寻 above (src/lib/hujintao.ts), in each of the three
+// writings; the Worker picks (huPreview in src/lib/preview.ts).
+if (!only.length || only.includes(lib.HU_ID)) {
+    for (const [lang, variant] of [['en', ''], ['zh-Hans', '.zh-Hans'], ['zh-Hant', '.zh-Hant']]) {
+        lib.speak(lang, null);
+        await substance(
+            lib.HU_ID,
+            {
+                name: lib.huName(),
+                kind: lib.huWhat().split(/(?<=[，,])\s*|(?<=China) (?=and)/),
+                picture: await embed(path.join(ROOT, 'public', lib.HU_PICTURE)),
+                lang,
+            },
+            `${lib.HU_ID}${variant}.png`,
         );
         n++;
     }

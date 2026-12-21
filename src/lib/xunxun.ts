@@ -1,5 +1,6 @@
 import type { IndexEntry } from './data';
 import { isZh } from './i18n';
+import { HU_ID, HU_PICTURE } from './hujintao';
 
 /* 寻寻, kept as the catalogue keeps a substance. Not in the catalogue's
    files (it isn't counted, listed by kind, mixed or put in the sitemap): a
@@ -23,8 +24,8 @@ import { isZh } from './i18n';
 
 export const XUNXUN_ID = 'xunxun';
 
-/** Drawn where a structure would be, at any size. */
-export const PICTURES: Record<string, string> = { [XUNXUN_ID]: '/xunxun.webp' };
+/** Drawn where a structure would be, at any size: 寻寻's, and 胡锦涛's portrait (lib/hujintao.ts). */
+export const PICTURES: Record<string, string> = { [XUNXUN_ID]: '/xunxun.webp', [HU_ID]: HU_PICTURE };
 
 type Said<T> = { zhHant: T; en: T };
 

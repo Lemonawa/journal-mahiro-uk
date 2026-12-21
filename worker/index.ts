@@ -16,9 +16,10 @@ import zhData, { terms as zhTerms } from '../src/lib/zh-Hant-data';
 import hansWords from '../src/lib/zh-Hans';
 import hansData, { terms as hansTerms } from '../src/lib/zh-Hans-data';
 import { checkPair, worst, type PairResult } from '../src/lib/mix';
-import { SITE, essayPreview, kindPreview, mixPreview, pagePreview, sitePreview, structuresPreview, substancePreview, xunxunPreview, type Preview } from '../src/lib/preview';
+import { SITE, essayPreview, kindPreview, mixPreview, pagePreview, sitePreview, structuresPreview, substancePreview, xunxunPreview, huPreview, type Preview } from '../src/lib/preview';
 import { addressLang, parse } from '../src/lib/routes';
 import { XUNXUN_ID } from '../src/lib/xunxun';
+import { HU_ID } from '../src/lib/hujintao';
 import { PASSKEY_HOSTS, handleApi, type ApiEnv } from './api';
 import { handleTelegram, type TelegramEnv } from './telegram';
 
@@ -112,6 +113,7 @@ async function pageFor(env: Env, url: URL, lang: Lang): Promise<Page> {
                shared under its own name, line and card, and kept out of
                search engines. */
             if (route.id === XUNXUN_ID) return { ...xunxunPreview(), path: `/s/${XUNXUN_ID}`, found: true, privatePage: true };
+            if (route.id === HU_ID) return { ...huPreview(), path: `/s/${HU_ID}`, found: true, privatePage: true };
             const detail = await json<Detail>(env, origin, `/data/substances/${encodeURIComponent(route.id)}.json`);
             if (!detail) return { ...site, path: url.pathname, found: false };
             speakFor(lang);

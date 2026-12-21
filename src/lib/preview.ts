@@ -14,6 +14,7 @@ import { currentLang, dataText, dataWhole, isZh, phraseList, roaName, spaced, te
 import { RANK, VERDICT, type Verdict } from './mix';
 import { formatSpan, parseSpan } from './time';
 import { XUNXUN_ID, xunxunName, xunxunWhat } from './xunxun';
+import { HU_ID, huName, huWhat } from './hujintao';
 import { cnHidesDose } from './cnControlled';
 
 /* What a link to each page says about itself when it's shared: the title,
@@ -203,6 +204,18 @@ export function xunxunPreview(): Preview {
         description: xunxunWhat(),
         image: substanceCard(XUNXUN_ID, isZh() ? '.zh' : ''),
         imageAlt: xunxunName(),
+    };
+}
+
+/** 胡锦涛's page (lib/hujintao.ts), shared as 寻寻's is: his name, the line
+ *  that says who he is, and his card with his portrait, drawn once in each of
+ *  the site's three writings (scripts/og/render.mjs). */
+export function huPreview(): Preview {
+    return {
+        title: huName(),
+        description: huWhat(),
+        image: substanceCard(HU_ID, isZh() ? `.${currentLang()}` : ''),
+        imageAlt: huName(),
     };
 }
 

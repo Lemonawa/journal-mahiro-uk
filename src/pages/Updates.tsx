@@ -15,6 +15,10 @@ interface Day {
 
 const days = (): Day[] => [
     {
+        date: '2026-12-21',
+        lines: [tr('寻寻’s and Hu Jintao’s pages have a Share button, as a substance’s page does.'), tr('On his birthday, a button under the search field opens Hu Jintao’s page. A search for Hu Jintao, 胡锦涛 or hjt finds it too, with his portrait, his life and the offices he held, and on the day pixel balloons rise up the page as it opens, and a cake beside the heart says happy birthday.')],
+    },
+    {
         date: '2026-12-20',
         lines: [tr('Going back by swiping in from the edge of the screen now shows the page you go back to once, instead of the page you left sliding away a second time.')],
     },

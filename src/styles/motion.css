@@ -1538,3 +1538,25 @@ path.ink-draw {
         transition: none;
     }
 }
+
+/* Pixel balloons on a birthday (components/PixelBalloons.tsx): each rises
+   once from below the screen past its top, slowing as it goes. */
+.pixel-balloons {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    pointer-events: none;
+    overflow: hidden;
+}
+.pixel-balloon {
+    position: absolute;
+    display: block;
+    pointer-events: auto;
+    animation-name: pixel-balloon-rise;
+    animation-timing-function: cubic-bezier(.39, .575, .565, 1);
+    animation-fill-mode: both;
+}
+@keyframes pixel-balloon-rise {
+    from { transform: translateY(0); }
+    to { transform: translateY(var(--rise)); }
+}

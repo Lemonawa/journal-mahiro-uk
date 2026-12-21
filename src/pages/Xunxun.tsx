@@ -3,7 +3,8 @@ import { sparkleFrom } from '../lib/eggs';
 import { pushRecent, useSaved } from '../lib/store';
 import { PICTURES, XUNXUN_ID, xunxunAliases, xunxunName, xunxunSections, xunxunWhat } from '../lib/xunxun';
 import PageHeader, { PAGE_COLUMN, headerAction, headerActionAccent } from '../components/PageHeader';
-import { Heart } from '../components/icons';
+import { Heart, Share } from '../components/icons';
+import { sharePage, substanceUrl } from '../lib/share';
 import { Lollipop } from '../components/Lollipop';
 import { tr } from '../lib/i18n';
 
@@ -41,6 +42,16 @@ export function Xunxun() {
                 title={name}
                 backTo
                 actions={
+                    <>
+                    <button
+                        type="button"
+                        className={`${headerAction} tap-target max-sm:w-9 max-sm:justify-center max-sm:px-0`}
+                        aria-label={tr('Share')}
+                        onClick={() => void sharePage(name, substanceUrl(XUNXUN_ID))}
+                    >
+                        <Share size={18} />
+                        <span className="max-sm:hidden">{tr('Share')}</span>
+                    </button>
                     <button
                         type="button"
                         className={`${isSaved ? headerActionAccent : headerAction} tap-target max-sm:w-9 max-sm:justify-center max-sm:px-0`}
@@ -51,6 +62,7 @@ export function Xunxun() {
                         <Heart size={18} fill={isSaved ? 'currentColor' : 'none'} />
                         <span className="max-sm:hidden">{isSaved ? tr('Saved', undefined, 'bookmark') : tr('Save', undefined, 'bookmark')}</span>
                     </button>
+                    </>
                 }
             />
 

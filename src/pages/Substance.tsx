@@ -58,25 +58,7 @@ import { Linked } from '../components/Linked';
 import { AiCite, Cite, citeNames, citeSentence, type CiteItem } from '../components/Cite';
 import { currentLang, dataText, dataWhole, dateLocale, isZh, roaName, termText, tr } from '../lib/i18n';
 import { wordingOf } from '../lib/wording';
-
-/** Hands a page's address over, straight from the tap: the share sheet
- *  where there is one, else the address is copied. */
-async function sharePage(title: string, url: string) {
-    if (typeof navigator.share === 'function') {
-        try {
-            await navigator.share({ title, url });
-            return;
-        } catch (e) {
-            if ((e as Error).name === 'AbortError') return;
-        }
-    }
-    try {
-        await navigator.clipboard.writeText(url);
-        toast(tr('Link copied.'));
-    } catch {
-        /* nothing to copy with: the address bar has it */
-    }
-}
+import { sharePage } from '../lib/share';
 
 /** A link's line. The sync writes a handful of these, in English. */
 const linkSays = (d: string) => {
