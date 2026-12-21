@@ -15,4 +15,13 @@ export const READER_WARNINGS = {
       source: 'From a reader’s letter, December 2026.',
     },
   ],
+  // 寻寻, 2026-12-21: "美金刚很容易让人头晕". Dizziness is also among the
+  // most common adverse reactions on memantine's US label.
+  memantine: [
+    {
+      text: 'Memantine commonly causes dizziness. On its US label, dizziness is among the most common adverse reactions, alongside headache, confusion and constipation, and higher doses are likely to make it stronger. Do not drive, operate machinery or work at heights while affected; rise slowly from sitting or lying, and sit down at once if dizziness begins.',
+      source: 'From the FDA label.',
+      url: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=007d4cb9-3fa9-40f3-b5ca-4083eccd6038',
+    },
+  ],
 };
