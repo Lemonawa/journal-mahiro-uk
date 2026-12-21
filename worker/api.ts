@@ -1062,6 +1062,10 @@ export async function handleApi(request: Request, env: ApiEnv): Promise<Response
 /** The row the count is kept in. Started again from 0 on 2026-11-30, at the
  *  owner's ask: the earlier count stays in its old row, 'xunxun', unused. */
 const LOLLIPOP_ROW = 'xunxun:2';
+
+/** The other people a lollipop can be given to (?to=), each with a row of
+ *  their own; with none named, it is 寻寻's. 胡锦涛's from 2026-12-21. */
+const LOLLIPOP_ROWS: Record<string, string> = { hujintao: 'hujintao' };
 let giftsReady = false;
 
 /** The day a lollipop counts for, in Singapore time (UTC+8), the owner's. */
@@ -1087,21 +1091,29 @@ async function lollipopRoute(db: D1Database, env: ApiEnv, request: Request, meth
         giftsReady = true;
     }
     const day = giftDay();
-    const count = async () => (await db.prepare('SELECT count FROM gifts WHERE id = ?').bind(LOLLIPOP_ROW).first<{ count: number }>())?.count ?? 0;
+    const to = new URL(request.url).searchParams.get('to') ?? '';
+    const row = LOLLIPOP_ROWS[to] ?? LOLLIPOP_ROW;
+    // One a day to each person: a giver's day is kept apart for each, and
+    // 寻寻's stays under the bare giver, as it always was.
+    const giverFor = async () => {
+        const who = await giver(db, request, day);
+        return row === LOLLIPOP_ROW ? who : `${who}>${to}`;
+    };
+    const count = async () => (await db.prepare('SELECT count FROM gifts WHERE id = ?').bind(row).first<{ count: number }>())?.count ?? 0;
 
     if (method === 'GET') {
-        const who = await giver(db, request, day);
+        const who = await giverFor();
         const given = await db.prepare('SELECT 1 AS x FROM gift_days WHERE day = ? AND giver = ?').bind(day, who).first();
         return ok({ count: await count(), given: !!given, day });
     }
     if (method === 'POST') {
         if (!(await allowed(env.RL_SYNC, `lollipop:${ipOf(request)}`))) return TOO_MANY();
-        const who = await giver(db, request, day);
+        const who = await giverFor();
         const made = await db.prepare('INSERT OR IGNORE INTO gift_days (day, giver) VALUES (?, ?)').bind(day, who).run();
         const added = !!made.meta?.changes;
         if (added) {
             await db.batch([
-                db.prepare("INSERT INTO gifts (id, count) VALUES (?, 1) ON CONFLICT(id) DO UPDATE SET count = count + 1").bind(LOLLIPOP_ROW),
+                db.prepare("INSERT INTO gifts (id, count) VALUES (?, 1) ON CONFLICT(id) DO UPDATE SET count = count + 1").bind(row),
                 // Yesterday is all a day needs to look back on.
                 db.prepare('DELETE FROM gift_days WHERE day < ?').bind(giftDay(Date.now() - 2 * 86400_000)),
             ]);

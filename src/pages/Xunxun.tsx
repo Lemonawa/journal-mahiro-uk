@@ -91,7 +91,7 @@ export function Xunxun() {
                                     {tr('Also called ')}
                                     {xunxunAliases()}
                                 </p>
-                                <Lollipop />
+                                <Lollipop name={name} />
                             </div>
                         </div>
                     </div>

@@ -6,12 +6,14 @@ import PageHeader, { PAGE_COLUMN, headerAction, headerActionAccent } from '../co
 import { Cake, Heart, Share } from '../components/icons';
 import { sharePage, substanceUrl } from '../lib/share';
 import { PixelBalloons } from '../components/PixelBalloons';
+import { Lollipop } from '../components/Lollipop';
 import { tr } from '../lib/i18n';
 
 /* 胡锦涛's page, set out as 寻寻's is (pages/Xunxun.tsx) and so as a
    substance's: the name as the title with the heart to save it, the
    reading block with his portrait where the structure is drawn, what he is
-   and what else he's called, then the sections (lib/hujintao.ts). The whole
+   and what else he's called with a lollipop to give him
+   (components/Lollipop.tsx, counted apart from 寻寻's), then the sections (lib/hujintao.ts). The whole
    portrait closes it, at the size it was given. No dose and nothing to log.
 
    On his birthday, as one-among.us marks one on a person's page: a cake
@@ -75,7 +77,7 @@ export function Hujintao() {
 
             <header className="pt-2 pb-5 border-b-(length:--hairline) border-[var(--border)]">
                 <div className={PAGE_COLUMN}>
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-stretch gap-4">
                         <img
                             src={HU_PICTURE}
                             alt=""
@@ -85,12 +87,17 @@ export function Hujintao() {
                             draggable={false}
                             className="block size-28 flex-none rounded-3xl select-none"
                         />
-                        <div className="min-w-0 flex-1 flex flex-col gap-2">
-                            <p className="text-sm text-[var(--text)]">{huWhat()}</p>
-                            <p className="text-xs text-[var(--text-muted)]">
-                                {tr('Also called ')}
-                                {huAliases()}
-                            </p>
+                        {/* As on 寻寻's page: what he is above, and below it a
+                            band 112/φ² tall that the lollipop exactly fills. */}
+                        <div className="min-w-0 flex-1 grid grid-rows-[1.618fr_1fr] gap-0">
+                            <p className="self-center text-sm text-[var(--text)]">{huWhat()}</p>
+                            <div className="flex items-end justify-between gap-3">
+                                <p className="self-center text-xs text-[var(--text-muted)] min-w-0">
+                                    {tr('Also called ')}
+                                    {huAliases()}
+                                </p>
+                                <Lollipop name={name} to={HU_ID} />
+                            </div>
                         </div>
                     </div>
                 </div>
