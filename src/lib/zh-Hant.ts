@@ -2579,6 +2579,7 @@ const zh: Record<string, string> = {
     'Happy birthday, {0}': '{0}，生日快樂',
     '寻寻’s and Hu Jintao’s pages have a Share button, as a substance’s page does.': '尋尋和胡錦濤的頁面和物質頁一樣有了分享按鈕',
     'Memantine’s page has a warning that it commonly causes dizziness, from its FDA label.': '美金剛的頁面加上了一條警告：它很容易引起頭暈，出自美國 FDA 藥品說明書',
+    'Amantadine’s page has the same warning about dizziness, from its FDA label.': '金剛烷胺的頁面也加上了同樣的頭暈警告，出自美國 FDA 藥品說明書',
 };
 
 export default zh;

@@ -24,4 +24,12 @@ export const READER_WARNINGS = {
       url: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=007d4cb9-3fa9-40f3-b5ca-4083eccd6038',
     },
   ],
+  // 寻寻, 2026-12-21: amantadine is much the same ("变为一只鸡").
+  amantadine: [
+    {
+      text: 'Amantadine commonly causes dizziness. On its US label, dizziness (lightheadedness) is among the adverse reactions reported most often at the recommended dose, alongside nausea and insomnia, and higher doses are likely to make it stronger; people who have taken it jokingly call this state “turning into a chicken”. Do not drive, operate machinery or work at heights while affected; rise slowly from sitting or lying, and sit down at once if dizziness begins.',
+      source: 'From the FDA label.',
+      url: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0fcf5182-a666-4f38-879f-47f19de30dd5',
+    },
+  ],
 };
