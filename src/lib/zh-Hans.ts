@@ -2582,6 +2582,7 @@ const zh: Record<string, string> = {
     'Happy birthday, {0}': '{0}，生日快乐',
     '寻寻’s and Hu Jintao’s pages have a Share button, as a substance’s page does.': '寻寻和胡锦涛的页面和物质页一样有了分享按钮',
     'Memantine’s page has a warning that it commonly causes dizziness, from its FDA label.': '美金刚的页面加上了一条警告：它很容易引起头晕，出自美国 FDA 药品说明书',
+    '3,4-MD-PCPy, also written MDPCPY, has a page: a new dissociative, with the dose, the times and the binding figures FreeODwiki gives it, and a note at every turn that the reports behind them are few.': '3,4-MD-PCPy（也写作 MDPCPY）有了自己的页面：一种新的解离剂，剂量、时长与受体结合数据都来自 FreeODwiki，页面上也逐处说明这些数据背后的报告极少',
     'Amantadine’s page has the same warning about dizziness, from its FDA label.': '金刚烷胺的页面也加上了同样的头晕警告，出自美国 FDA 药品说明书',
 };
 

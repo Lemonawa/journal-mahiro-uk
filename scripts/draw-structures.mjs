@@ -37,6 +37,7 @@ const LOCAL = {
     // (scripts/data/reference-profiles.json, `compound`).
     '3-eto-pcp': { name: '3-EtO-PCP', cid: null, role: 'self', smiles: 'CCOc1cccc(c1)C1(CCCCC1)N1CCCCC1' }, // QFQQAQVQHCJJMA-UHFFFAOYSA-N
     '3-4-md-pcp': { name: '3,4-MD-PCP', cid: null, role: 'self', smiles: 'C1CCN(CC1)C1(CCCCC1)c1ccc2OCOc2c1' }, // ANUGFLCSICVCSB-UHFFFAOYSA-N
+    '3-4-md-pcpy': { name: '3,4-MD-PCPy', cid: null, role: 'self', smiles: 'C1CCN(C1)C1(CCCCC1)c1ccc2OCOc2c1' }, // JMBUWKYCEPHXLA-UHFFFAOYSA-N
     mxpcp: { name: 'MXPCP', cid: null, role: 'self', smiles: 'COc1cccc(c1)C1(CCCCC1=O)N1CCCCC1' }, // SLZCJSHTKSLENJ-UHFFFAOYSA-N
     'o-pcp': { name: 'O-PCP', cid: null, role: 'self', smiles: 'O=C1CCCCC1(c1ccccc1)N1CCCCC1' }, // NVKXODIIEPKREY-UHFFFAOYSA-N
     tilmetamine: { name: 'Tilmetamine', cid: null, role: 'self', smiles: 'CNC1(CCCCC1=O)c1cccs1' }, // UIKFZAUDYKWGKI-UHFFFAOYSA-N
