@@ -2583,6 +2583,7 @@ const zh: Record<string, string> = {
     'Memantine’s page has a warning that it commonly causes dizziness, from its FDA label.': '美金剛的頁面加上了一條警告：它很容易引起頭暈，出自美國 FDA 藥品說明書',
     'There is an Android version to try: Settings, About, has the link to download it.': '可以試試我們的 Android 版本了，下載連結在「設定」的「關於」裡',
     'On Overview, the chart’s bars are slimmer.': '概覽圖表的長條變細了',
+    'On Overview, switching between 30 days, 12 months and All is smooth on a phone: the dots no longer make it stutter.': '在手機上切換概覽的 30 天、12 個月和全部變得流暢，圓點滑動時不再卡頓',
     'On Overview, when you switch between 30 days, 12 months and All, each substance’s dots glide to their new places and the card eases to its new height, instead of jumping between one row and two.': '在概覽切換 30 天、12 個月和全部時，每張物質卡片的圓點會滑到新的位置，卡片也平滑過渡到新的高度，不再在一行和兩行之間突然跳動',
     'Opening the site, or the app on your Home Screen, now shows its picture over a small curve that writes itself until the first page is ready, instead of a blank page. With a lock or a plain name on, only the curve shows.': '開啟網站或主畫面上的應用程式時，第一頁準備好之前會顯示網站頭像和一條逐漸畫出的小曲線，不再是一片空白；開啟鎖定或偽裝時只顯示曲線',
     '3,4-MD-PCPy, also written MDPCPY, has a page: a new dissociative, with the dose, the times and the binding figures FreeODwiki gives it, and a note at every turn that the reports behind them are few.': '3,4-MD-PCPy（也寫作 MDPCPY）有了自己的頁面：一種新的解離劑，劑量、時長與受體結合數據都來自 FreeODwiki，頁面上也逐處說明這些數據背後的報告極少',

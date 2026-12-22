@@ -246,6 +246,8 @@ export function WeightChart({ weights, unit, range: given }: { weights: WeightEn
         return { t0, lo: Math.floor(min - pad), hi: Math.ceil(max + pad) };
     }, [range, weights, unit, t1]);
     const dom = useDomainSpring(target);
+    // Kept while the window springs: writing a date out each frame is slow.
+    const ends = useMemo(() => [dateOf(target.t0), dateOf(t1)], [target.t0, t1, dateLocale()]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // The line draws on from the left once, easing to a stop.
     const [reveal, setReveal] = useState(() => (reducedMotion() ? 1 : 0));
@@ -315,10 +317,10 @@ export function WeightChart({ weights, unit, range: given }: { weights: WeightEn
                         </g>
                     ))}
                     <text x={LEFT} y={H - 8} className="tl-axis" textAnchor="start">
-                        {dateOf(target.t0)}
+                        {ends[0]}
                     </text>
                     <text x={LEFT + plotW} y={H - 8} className="tl-axis" textAnchor="end">
-                        {dateOf(t1)}
+                        {ends[1]}
                     </text>
                     <g clipPath={`url(#${clipId})`}>
                         {area && <path d={area} fill="var(--accent)" opacity={0.08} />}

@@ -21,6 +21,12 @@ export function springTo(frame: (e: number) => void, w = 11): () => void {
     return () => cancelAnimationFrame(raf);
 }
 
+/** --ease-spring as a function, for what's drawn on a canvas beside things
+ *  CSS moves: the same spring, from 0 at 0 to 1 at 1. */
+export const easeSpring = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : (1 - (1 + 8 * t) * Math.exp(-8 * t)) / (1 - 9 * Math.exp(-8)));
+/** --duration-spring, in ms. */
+export const SPRING_MS = 560;
+
 export const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /** A number that springs to each new value instead of jumping there. A new

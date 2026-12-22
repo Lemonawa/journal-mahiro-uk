@@ -1584,40 +1584,22 @@ path.ink-draw {
 }
 
 /* A substance's dots on the Overview (SpanDots): another span moves them to
-   their new places and sizes, and the box to its new height, all on
-   --ease-spring. Those gone shrink out of the way first, and those added
-   wait to grow in until the others have cleared their places. */
+   their new places and sizes on the canvas, and the box to its new height
+   here, all on --ease-spring. */
 .span-dots {
     position: relative;
     display: block;
     transition: padding-bottom var(--duration-spring) var(--ease-spring);
 }
-.span-dot {
+.span-dots canvas {
     position: absolute;
     top: 0;
-    aspect-ratio: 1;
-    border-radius: 9999px;
-    transition:
-        left var(--duration-spring) var(--ease-spring),
-        margin-top var(--duration-spring) var(--ease-spring),
-        width var(--duration-spring) var(--ease-spring),
-        scale 360ms var(--ease-spring) 180ms,
-        opacity 300ms ease-out,
-        background-color 300ms ease-out;
-}
-.span-dot[data-moved='out'] {
-    scale: 0;
-    transition-duration: 200ms;
-    transition-delay: 0ms;
-}
-@starting-style {
-    .span-dot[data-moved='in'] {
-        scale: 0;
-    }
+    left: 0;
+    width: 100%;
+    pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
-    .span-dots,
-    .span-dot {
+    .span-dots {
         transition: none;
     }
 }

@@ -16,7 +16,7 @@ interface Day {
 const days = (): Day[] => [
     {
         date: '2026-12-22',
-        lines: [tr('There is an Android version to try: Settings, About, has the link to download it.'), tr('On Overview, the chart’s bars are slimmer.'), tr('On Overview, when you switch between 30 days, 12 months and All, each substance’s dots glide to their new places and the card eases to its new height, instead of jumping between one row and two.'), tr('Opening the site, or the app on your Home Screen, now shows its picture over a small curve that writes itself until the first page is ready, instead of a blank page. With a lock or a plain name on, only the curve shows.')],
+        lines: [tr('On Overview, switching between 30 days, 12 months and All is smooth on a phone: the dots no longer make it stutter.'), tr('There is an Android version to try: Settings, About, has the link to download it.'), tr('On Overview, the chart’s bars are slimmer.'), tr('On Overview, when you switch between 30 days, 12 months and All, each substance’s dots glide to their new places and the card eases to its new height, instead of jumping between one row and two.'), tr('Opening the site, or the app on your Home Screen, now shows its picture over a small curve that writes itself until the first page is ready, instead of a blank page. With a lock or a plain name on, only the curve shows.')],
     },
     {
         date: '2026-12-21',
