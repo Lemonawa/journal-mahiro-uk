@@ -12,6 +12,8 @@ import { tr } from '../lib/i18n';
    reader's language. */
 
 export const REPO = 'https://github.com/SmirnovaOyama/journal-mahiro-uk';
+/** The Android app's newest release, with its APK. */
+export const ANDROID = 'https://github.com/SmirnovaOyama/oyama-journal-android/releases/latest';
 const AUTHOR = { name: 'Smirnova', login: 'SmirnovaOyama' };
 
 const muted = 'text-[var(--text-muted)]';

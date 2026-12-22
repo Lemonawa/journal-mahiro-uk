@@ -5,6 +5,7 @@ import { askCode, lockWhenAway } from './lib/lockscreen';
 import { applyQuiet, readQuiet } from './lib/quiet';
 import { leaveOldHost } from './lib/oldHost';
 import { pinViewport } from './lib/pinViewport';
+import { failSplash, hideSplash } from './lib/splash';
 
 /* What runs first. With a lock on the journal (lib/kv.ts) nothing of the
    app is loaded until the code is typed: the app's own files read the
@@ -21,7 +22,14 @@ pinViewport();
 void (async () => {
     // od. and trip. are closing (lib/oldHost.ts).
     if (leaveOldHost()) return;
-    if (lockState() === 'locked') await askCode(document.getElementById('root')!);
+    if (lockState() === 'locked') {
+        hideSplash(true);
+        await askCode(document.getElementById('root')!);
+        hideSplash(false);
+    }
     lockWhenAway();
-    await import('./boot');
+    await import('./boot').catch(e => {
+        failSplash();
+        throw e;
+    });
 })();

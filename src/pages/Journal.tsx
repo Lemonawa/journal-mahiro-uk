@@ -49,6 +49,7 @@ import PageHeader, { WIDE_COLUMN, headerAction, headerActionAccent } from '../co
 import Segmented from '../components/Segmented';
 import IconPick from '../components/IconPick';
 import Tabs, { useSwitchAnimation } from '../components/Tabs';
+import { SpanDots } from '../components/SpanDots';
 import { StackedBars, type Bucket } from '../components/StackedBars';
 import { Odometer } from '../components/Odometer';
 import { RollText } from '../components/RollText';
@@ -1582,21 +1583,7 @@ function Stats({ byId, now }: { byId: Map<string, IndexEntry>; now: number }) {
                                         </span>
                                         <span className={`text-xs ${muted}`}>{tr('Sessions')}</span>
                                     </span>
-                                    <span className="mt-3 grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${buckets.length > 15 ? Math.ceil(buckets.length / 2) : Math.max(buckets.length, 8)}, minmax(0, 1fr))` }} aria-hidden="true">
-                                        {buckets.map((bk, j) => {
-                                            const c = countIn(k, bk);
-                                            return (
-                                                <span
-                                                    key={j}
-                                                    className="aspect-square min-w-0 rounded-full transition-[background-color,opacity] duration-300"
-                                                    style={{
-                                                        background: c ? `color-mix(in oklch, ${color(k)} ${Math.round(45 + 55 * (c / peak))}%, transparent)` : 'var(--chart-grid)',
-                                                        opacity: read === null || read === j ? 1 : 0.32,
-                                                    }}
-                                                />
-                                            );
-                                        })}
-                                    </span>
+                                    <SpanDots buckets={buckets} countIn={bk => countIn(k, bk)} peak={peak} color={color(k)} read={read} />
                                 </Link>
                             );
                         })}

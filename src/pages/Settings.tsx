@@ -25,7 +25,7 @@ import { TwoFactorPage } from './TwoFactor';
 import { PasskeysPage } from './Passkeys';
 import { WeightPage } from './Weight';
 import { EssayPage } from './Essay';
-import { AuthorRow, CreditsPage, REPO } from './Credits';
+import { ANDROID, AuthorRow, CreditsPage, REPO } from './Credits';
 import { UpdatesPage, latestUpdate } from './Updates';
 import { useWide } from '../hooks/useWide';
 import { LANG_NAMES, useLang, type LangChoice } from '../lib/lang';
@@ -509,6 +509,7 @@ export function Settings({ sub }: { sub?: SettingsSub }) {
             <div>
                 <SectionHeading title={tr('About')} />
                 <div className={section}>
+                    <LinkRow label={tr('Try our Android version')} value={tr('Download APK')} href={ANDROID} />
                     <LinkRow label="GitHub" value={tr('Source code')} href={REPO} />
                     <NavRow label={tr('Credits')} onClick={() => open('credits')} />
                     <NavRow label={tr('Update log')} value={latestUpdate()} onClick={() => open('updates')} />

@@ -384,6 +384,46 @@ path.ink-draw {
     animation: fade-in 1ms linear 300ms both;
 }
 
+/* The opening picture (index.html, lib/splash.ts): the site's picture over
+   the same curve, until the first page is drawn under it. It fades in where
+   it stands, after the wait set on it there, and fades away as one. */
+#splash {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-items: center;
+    background: var(--bg);
+    color: var(--text-muted);
+}
+#splash[hidden] {
+    display: none;
+}
+#splash[data-done] {
+    pointer-events: none;
+    animation: fade-out var(--duration-slow) var(--ease-out) both;
+}
+.splash-mark {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.25rem;
+    animation: fade-in var(--duration-base) var(--ease-out) both;
+}
+.splash-mark img {
+    width: 4.5rem;
+    height: 4.5rem;
+    border-radius: 9999px;
+    background: var(--surface-muted);
+}
+.splash-mark .wait-rail {
+    width: 6rem;
+    height: 1.75rem;
+}
+.splash-peak {
+    color: var(--accent-ink);
+}
+
 /* ── in place ───────────────────────────────────────────────────────────── */
 
 /* An inline prompt or notice, put into the page where it was asked for. */
@@ -1388,6 +1428,10 @@ path.ink-draw {
     .wait-tick {
         animation: none;
     }
+    #splash[data-done] {
+        animation: none;
+        opacity: 0;
+    }
     /* Hold a single resting pose instead of flicking between frames. */
     .pixel-flake {
         animation: none;
@@ -1535,6 +1579,45 @@ path.ink-draw {
     .bars-col,
     .bars-part,
     .bars-bar {
+        transition: none;
+    }
+}
+
+/* A substance's dots on the Overview (SpanDots): another span moves them to
+   their new places and sizes, and the box to its new height, all on
+   --ease-spring. Those gone shrink out of the way first, and those added
+   wait to grow in until the others have cleared their places. */
+.span-dots {
+    position: relative;
+    display: block;
+    transition: padding-bottom var(--duration-spring) var(--ease-spring);
+}
+.span-dot {
+    position: absolute;
+    top: 0;
+    aspect-ratio: 1;
+    border-radius: 9999px;
+    transition:
+        left var(--duration-spring) var(--ease-spring),
+        margin-top var(--duration-spring) var(--ease-spring),
+        width var(--duration-spring) var(--ease-spring),
+        scale 360ms var(--ease-spring) 180ms,
+        opacity 300ms ease-out,
+        background-color 300ms ease-out;
+}
+.span-dot[data-moved='out'] {
+    scale: 0;
+    transition-duration: 200ms;
+    transition-delay: 0ms;
+}
+@starting-style {
+    .span-dot[data-moved='in'] {
+        scale: 0;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .span-dots,
+    .span-dot {
         transition: none;
     }
 }

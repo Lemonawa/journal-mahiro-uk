@@ -15,6 +15,11 @@ export interface Bucket {
     counts: { key: string; n: number; color: string }[];
 }
 
+/** How wide a bar is: 14px, less where its column hasn't the room, and a
+ *  little more where columns are far apart (twelve months across a wide
+ *  page), but never the slab that filling the column would make of it. */
+const BAR = 'clamp(0px, 100% - 3px, max(14px, 27%))';
+
 /** Columns, each stacked in the colours of what made it up. Point at one,
  *  or press and slide across them, to read it: its span, its count and what
  *  made it up; the rest step back. Arrow keys move along them too.
@@ -138,7 +143,7 @@ export function StackedBars({
                             <div
                                 className="bars-bar flex flex-col-reverse gap-px overflow-hidden rounded-[3px]"
                                 style={{
-                                    width: 'max(0px, calc(100% - 3px))',
+                                    width: BAR,
                                     height: bk.total ? `${Math.max(4, (bk.total / max) * 100)}%` : '2px',
                                     background: bk.total ? undefined : 'var(--chart-grid)',
                                     opacity: sel === null || sel === k ? 1 : 0.32,

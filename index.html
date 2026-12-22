@@ -79,6 +79,48 @@
     <!-- WeChat picks the first large picture in the page for its card. -->
     <div id="share-image" style="display: none"><img src="/og/site.png" alt="" width="1200" height="630" /></div>
     <div id="root"></div>
+    <!-- What shows while the app is still on its way (src/lib/splash.ts takes
+         it away): the site's picture over the waiting curve, the same one a
+         page draws while it loads (src/components/Waiting.tsx). With a lock on
+         the journal or a plain name for the site, the curve alone: neither
+         may give away what this is. -->
+    <div id="splash" role="status"></div>
+    <script>
+      (function () {
+        var box = document.getElementById('splash');
+        var kept = function (k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+        var lang = kept('journal.lang.v1') || document.documentElement.lang;
+        box.setAttribute('aria-label', lang === 'zh-Hans' ? '加载中' : /^zh/.test(lang) ? '載入中' : 'Loading');
+        var mark = document.createElement('div');
+        mark.className = 'splash-mark';
+        if (!kept('journal.lock.v1') && !kept('journal.quiet.v1')) {
+          var img = new Image(72, 72);
+          img.alt = '';
+          img.src = '/pwa-192x192.png';
+          mark.appendChild(img);
+        }
+        // Concentration after one dose, a tick at a time, left to right. From
+        // the Home Screen it starts at once; in a tab, only after the moment
+        // a quick load takes.
+        var quiet = matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 0 : 300;
+        var rail = document.createElement('div');
+        rail.className = 'wait-rail';
+        rail.dir = 'ltr';
+        for (var i = 0, n = 24; i < n; i++) {
+          var t = (i / (n - 1)) * 2.2;
+          var h = Math.max(0.16, (Math.exp(-1.6 * t) - Math.exp(-8 * t)) / 0.5311);
+          var tick = document.createElement('span');
+          tick.className = i === 3 ? 'wait-tick splash-peak' : 'wait-tick';
+          tick.style.height = (h * 100).toFixed(1) + '%';
+          tick.style.setProperty('--rest', (0.16 / h).toFixed(3));
+          tick.style.animationDelay = Math.round(quiet + (i / n) * 700) + 'ms';
+          rail.appendChild(tick);
+        }
+        mark.appendChild(rail);
+        mark.style.animationDelay = quiet + 'ms';
+        box.appendChild(mark);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
