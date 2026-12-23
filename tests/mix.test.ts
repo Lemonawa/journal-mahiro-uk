@@ -247,6 +247,59 @@ test('a pair no source covers gets AI’s estimate, labelled as AI’s', () => {
     }
 });
 
+/* An antidote or blocker is filed in the catalogue as the drug it blocks
+   (naloxone as an opioid, flumazenil as a benzodiazepine). Read by kind
+   alone, naloxone with any opioid came out "Dangerous: both slow your
+   breathing", of the medicine given to reverse an opioid overdose. */
+test('an antidote undoes what it blocks, and is never called Dangerous with it', () => {
+    for (const [a, b] of [
+        ['naloxone', 'oxycodone'],
+        ['naloxone', 'heroin'],
+        ['naloxone', 'fentanyl'],
+        ['naloxone', 'tramadol'],
+        ['naloxone', 'methadone'],
+        ['naltrexone', 'oxycodone'],
+        ['nalmefene', 'heroin'],
+        ['methylnaltrexone-bromide', 'morphine'],
+    ]) {
+        const r = check(a, b);
+        assert.equal(r.verdict, 'Decrease', `${a} with ${b}`);
+        assert.equal(r.source, 'AI', `${a} with ${b} is AI’s`);
+        assert.match(r.note ?? '', /reverses an overdose/, `${a} with ${b} says what it does`);
+    }
+    // Flumazenil the same, with the warning that reversing a benzodiazepine
+    // someone takes every day can bring on seizures.
+    const f = check('flumazenil', 'diazepam');
+    assert.equal(f.verdict, 'Caution');
+    assert.match(f.note ?? '', /seizures/);
+});
+
+test('an antidote with what it doesn’t block is neither dangerous nor a guess', () => {
+    for (const [a, b] of [
+        ['naloxone', 'alcohol'],
+        ['naloxone', 'diazepam'],
+        ['naloxone', 'ketamine'],
+        ['naltrexone', 'alcohol'],
+        ['flumazenil', 'alcohol'],
+    ]) {
+        const r = check(a, b);
+        assert.equal(r.verdict, 'Low risk', `${a} with ${b}`);
+        assert.equal(r.source, 'AI', `${a} with ${b} is AI’s`);
+        assert.ok(r.note, `${a} with ${b} says why`);
+    }
+});
+
+test('a mixed agonist antagonist still sedates, so it keeps its warnings', () => {
+    for (const [a, b] of [['nalorphine', 'alcohol'], ['nalorphine', 'diazepam'], ['eptazocine', 'alcohol']])
+        assert.ok(RANK[check(a, b).verdict] >= RANK.Dangerous, `${a} with ${b}`);
+});
+
+test('naloxone’s page doesn’t warn against the opioids it reverses', () => {
+    const n = mixOf('naloxone');
+    assert.equal(n.get('Opioids')!.verdict, 'Decrease');
+    for (const k of ['alcohol', 'Benzodiazepines']) assert.equal(n.get(k)!.verdict, 'Low risk', `naloxone with ${k}`);
+});
+
 /* Wikidata says two drugs interact, not how badly, and the sync files
    every such pair as Caution. Where it is the only source, what the two
    are known to do decides when that says worse: a stimulant or a

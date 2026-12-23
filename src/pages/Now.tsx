@@ -87,7 +87,7 @@ function NotRight({ ends }: { ends: { label: string; at: number }[] }) {
                     <li>{tr('is having a seizure')}</li>
                     <li>{tr('is very hot and confused, or hot with dry skin')}</li>
                 </ul>
-                <Link to={{ page: 'emergency' }} className={`${big} mt-4 flex items-center justify-center bg-[var(--danger)] text-white no-underline`}>
+                <Link to={{ page: 'emergency' }} className={`${big} mt-4 flex items-center justify-center bg-[var(--danger-fill)] text-[var(--on-danger)] no-underline`}>
                     {tr('In an emergency')}
                 </Link>
             </div>

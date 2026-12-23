@@ -80,6 +80,14 @@ export function namesFor(e: IndexEntry): Set<string> {
   add(e.name);
   aliasList(e).forEach(add);
 
+  // An antidote or blocker is filed with what it blocks (naloxone as an
+  // opioid, flumazenil as a benzodiazepine, both as depressants), but a
+  // list's rows for those families are about the drugs themselves: naloxone
+  // does none of what "Opioids" does there, so it answers to its own names
+  // alone, and what it meets is left to the rules below.
+  const traits = traitsOf(e);
+  if (traits.has('opioidblocker') || traits.has('benzoblocker')) return keys;
+
   const id = e.id.toLowerCase();
   const chem = (e.chemicalClass || '').toLowerCase();
   const group: Partial<Record<string, string>> = {
@@ -156,6 +164,14 @@ export interface PairResult {
 }
 
 function guess(a: IndexEntry, b: IndexEntry): PairResult | null {
+  // An antidote or blocker is filed as the drug it blocks, so its kind says
+  // the opposite of what it does: what it meets is left to the rules below,
+  // which go by what each one does in the body (lib/traits.ts).
+  const blocker = (e: IndexEntry) => {
+    const t = traitsOf(e);
+    return t.has('opioidblocker') || t.has('benzoblocker');
+  };
+  if (blocker(a) || blocker(b)) return null;
   const has = (c: string) => a.category === c || b.category === c;
   const both = (cs: string[]) => cs.includes(a.category) && cs.includes(b.category);
   if (both(['Depressant', 'Opioid']))
@@ -202,6 +218,25 @@ const RULES: { when: (x: Set<Trait>, y: Set<Trait>) => boolean; verdict: ComboSt
     when: (x, y) => (x.has('nitrate') && y.has('pde5')) || (y.has('nitrate') && x.has('pde5')),
     verdict: 'Dangerous',
     note: () => tr('Both widen blood vessels. Together blood pressure can fall far enough to faint, or to cause a heart attack or stroke.'),
+  },
+  // An antidote or blocker with what it blocks, before the pairs that slow
+  // breathing: it takes the other one's place at the receptor instead of
+  // adding to it, which is what reverses an overdose.
+  {
+    when: (x, y) => (x.has('opioidblocker') && y.has('opioid')) || (y.has('opioidblocker') && x.has('opioid')),
+    verdict: 'Decrease',
+    note: () =>
+      tr(
+        'One takes the other’s place on the opioid receptors without switching them on, so it undoes the opioid instead of adding to it: this is what reverses an overdose. It can bring on sudden withdrawal, and it can wear off while the opioid is still in the body, so slow breathing can come back. Taking more opioid to get past the block is how people overdose.'
+      ),
+  },
+  {
+    when: (x, y) => (x.has('benzoblocker') && y.has('benzo')) || (y.has('benzoblocker') && x.has('benzo')),
+    verdict: 'Caution',
+    note: () =>
+      tr(
+        'One takes the other’s place at the benzodiazepine site without switching it on, so it reverses the sedation instead of adding to it. In someone who takes benzodiazepines regularly it can bring on withdrawal and seizures, and it wears off first, so the sedation can come back.'
+      ),
   },
   {
     when: (x, y) => x.has('breathing') && y.has('breathing'),
@@ -446,6 +481,13 @@ const RULES: { when: (x: Set<Trait>, y: Set<Trait>) => boolean; verdict: ComboSt
     },
     verdict: 'Low risk',
     note: () => tr('This medicine isn’t known to change how the other one works. If either makes you dizzy, sit or lie down, and get up slowly.'),
+  },
+  // And a blocker with what it doesn't block.
+  {
+    when: (x, y) => [x, y].some((t) => t.has('opioidblocker') || t.has('benzoblocker')),
+    verdict: 'Low risk',
+    note: () =>
+      tr('It blocks one kind of receptor and does nothing else there, so it isn’t known to change how the other one works.'),
   },
   // And an energy drink with what it isn't known to touch.
   {

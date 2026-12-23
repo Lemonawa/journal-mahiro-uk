@@ -43,7 +43,7 @@ export function CheckIn() {
         <div className="mt-5">
             <button
                 type="button"
-                className={`w-full min-h-14 rounded-[var(--radius-lg)] px-5 text-base font-semibold ${late ? 'bg-[var(--danger)] text-white' : 'border-(length:--hairline) border-[var(--border-strong)] text-[var(--text)] hover:bg-[var(--surface-hover)]'}`}
+                className={`w-full min-h-14 rounded-[var(--radius-lg)] px-5 text-base font-semibold ${late ? 'bg-[var(--danger-fill)] text-[var(--on-danger)]' : 'border-(length:--hairline) border-[var(--border-strong)] text-[var(--text)] hover:bg-[var(--surface-hover)]'}`}
                 onClick={checkIn}
             >
                 {tr('I’m okay')}

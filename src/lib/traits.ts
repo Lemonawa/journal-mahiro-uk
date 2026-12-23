@@ -18,6 +18,15 @@ export type Trait =
     | 'sedating'
     /** Can slow breathing in itself, at a high enough dose. */
     | 'breathing'
+    /** Switches the opioid receptors on. */
+    | 'opioid'
+    /** A benzodiazepine, or one of its kin at the same receptor. */
+    | 'benzo'
+    /** Sits on the opioid receptors without switching them on: naloxone and
+     *  its kin, which undo an opioid rather than add to it. */
+    | 'opioidblocker'
+    /** Does the same at the benzodiazepine site (flumazenil). */
+    | 'benzoblocker'
     /** Raises serotonin. */
     | 'serotonin'
     /** Blocks the enzyme that clears serotonin, dopamine and noradrenaline. */
@@ -194,11 +203,11 @@ export const AI_TRAITS: Record<string, Trait[]> = {
     orphenadrine: T('anticholinergic sedating'),
     tizanidine: T('sedating lowbp'),
     // Opioids with something more
-    tramadol: T('sedating breathing serotonin seizure'),
-    tapentadol: T('sedating breathing serotonin seizure'),
-    methadone: T('sedating breathing qt'),
-    fentanyl: T('sedating breathing serotonin'),
-    loperamide: T('qt'),
+    tramadol: T('opioid sedating breathing serotonin seizure'),
+    tapentadol: T('opioid sedating breathing serotonin seizure'),
+    methadone: T('opioid sedating breathing qt'),
+    fentanyl: T('opioid sedating breathing serotonin'),
+    loperamide: T('opioid qt'),
     dextromethorphan: T('serotonin dizzy'),
     // Stimulants
     yohimbine: T('stimulant'),
@@ -293,8 +302,36 @@ const ADRENERGIC = new Set(['cocaine', 'ephedrine', 'pseudoephedrine', 'methylph
 
 const RESPIRATORY = /benzodiazepine|thienodiazepine|barbiturate|gabapentinoid/i;
 
+const BENZO = /benzodiazepine|thienodiazepine/i;
+
+/* Antidotes and blockers. Each sits on a receptor without switching it on,
+   so it doesn't sedate or slow breathing, and with the drug it blocks it
+   undoes the effect instead of adding to it. The catalogue files them with
+   what they block (naloxone as an opioid, flumazenil as a benzodiazepine),
+   which is why their kind can't answer for them: naloxone with an opioid
+   read "Dangerous: both slow your breathing", of the medicine given to
+   reverse an opioid overdose. Only the ones that do nothing but block are
+   here; a mixed agonist antagonist (nalorphine, levallorphan, eptazocine)
+   still sedates and is left to its kind. */
+const BLOCKS: Partial<Record<string, Trait>> = {
+    flumazenil: 'benzoblocker',
+    ...Object.fromEntries(
+        (
+            'naloxone naltrexone nalmefene naloxegol samidorphan alvimopan methylnaltrexone-bromide methocinnamox' +
+            ' cyprodime naltrindole norbinaltorphimine naloxazone naloxonazine nalodeine 6a-6-naloxol 6b-naltrexol' +
+            ' b-funaltrexamine chlornaltrexamine 5-guanidinonaltrindole gemazocine ly-255-582 quadazocine'
+        )
+            .split(' ')
+            .map(id => [id, 'opioidblocker' as Trait])
+    ),
+};
+
 /** What one substance does that a mix can run into. */
 export function traitsOf(e: IndexEntry): Set<Trait> {
+    // A blocker keeps what AI judged of it (flumazenil brings on seizures),
+    // and takes nothing from the kind it is filed under.
+    const blocks = BLOCKS[e.id];
+    if (blocks) return new Set<Trait>([...((e.traits ?? []) as Trait[]), blocks]);
     const listed = AI_TRAITS[e.id];
     if (listed) return new Set(listed);
     // What AI judged of each substance in the catalogue (scripts/ai-check.mjs).
@@ -308,11 +345,13 @@ export function traitsOf(e: IndexEntry): Set<Trait> {
     if (e.src === 'wd' && e.traits) {
         if (groups.includes('maois')) out.add('maoi');
         if (groups.includes('ssris')) out.add('serotonin');
+        if (groups.includes('opioids')) out.add('opioid');
+        if (groups.includes('benzodiazepines')) out.add('benzo');
         return out;
     }
     switch (e.category) {
         case 'Opioid':
-            out.add('sedating').add('breathing');
+            out.add('opioid').add('sedating').add('breathing');
             break;
         case 'Depressant':
             out.add('sedating');
@@ -338,6 +377,7 @@ export function traitsOf(e: IndexEntry): Set<Trait> {
             out.add('cannabinoid');
             break;
     }
+    if (BENZO.test(e.chemicalClass) || groups.includes('benzodiazepines')) out.add('benzo');
     if (groups.includes('maois') || /MAOI/.test(e.chemicalClass)) out.add('maoi');
     if (/SSRI/.test(e.chemicalClass)) out.add('serotonin').add('bleeding');
     if (/Tricyclic/.test(e.chemicalClass)) out.add('serotonin').add('anticholinergic').add('qt').add('seizure');
