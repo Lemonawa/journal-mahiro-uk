@@ -2588,6 +2588,7 @@ const zh: Record<string, string> = {
     'This week': '本周',
     'On Overview, each substance card says how many days apart it was used over the last 4 weeks, in coral when that is clearly shorter than before. A substance’s history shows the days between uses and the amount each week over the last 12 weeks, both as lines.': '概览的每张物质卡片会显示近 4 周平均每几天使用一次，明显比之前频繁时以珊瑚色标出，物质的历史页新增近 12 周的使用间隔和每周用量折线',
     'A substance’s Interval and weekly charts are drawn at the size of the page, as smooth lines that start where its uses do. A press and a slide along them reads each use or week.': '物质历史页的“间隔”和每周图表改为按页面宽度绘制，以平滑曲线从首次使用处开始，按住并沿线滑动可读取每一次使用或每一周',
+    'Mianserin is now in the catalogue (with its timing from Timmer et al., 1985) and added to the Drug levels tab’s reference list against the AGNP 2017 range.': '目录现已收录米安色林（时间曲线引用 Timmer 等人 1985 年研究），并已加入“血药浓度”分页的参考范围清单，与 AGNP 2017 范围对照',
     // pages/Updates.tsx
     'On his birthday, a button under the search field opens Hu Jintao’s page. A search for Hu Jintao, 胡锦涛 or hjt finds it too, with his portrait, his life and the offices he held, and on the day pixel balloons rise up the page as it opens, and a cake beside the heart says happy birthday.': '他生日这天，搜索框下方会有一个按钮打开胡锦涛的页面。搜索“胡锦涛”“Hu Jintao”或“hjt”也能找到，页面有他的肖像、生平和任职，生日当天打开页面会有像素气球飘上去，爱心旁还有一个蛋糕，点一下会说生日快乐',
     // pages/Home.tsx, pages/Hujintao.tsx

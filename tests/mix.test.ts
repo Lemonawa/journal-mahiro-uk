@@ -62,6 +62,14 @@ const AT_LEAST: [string, string, Verdict][] = [
     ['desipramine', 'phenelzine', 'Dangerous'],
     ['desipramine', 'tramadol', 'Dangerous'],
     ['cidoxepin', 'phenelzine', 'Dangerous'],
+    // Mianserin: UK SmPC §4.5 and French product information §4.3.
+    ['mianserin', 'moclobemide', 'Unsafe'],
+    ['mianserin', 'phenelzine', 'Unsafe'],
+    ['mianserin', 'isocarboxazid', 'Unsafe'],
+    ['mianserin', 'citalopram', 'Unsafe'],
+    ['mianserin', 'escitalopram', 'Unsafe'],
+    ['mianserin', 'hydroxyzine', 'Unsafe'],
+    ['mianserin', 'amiodarone', 'Unsafe'],
     ['lithium', 'lsd', 'Dangerous'],
     ['tramadol', 'alcohol', 'Dangerous'],
     ['cocaine', 'alcohol', 'Caution'],
@@ -321,6 +329,21 @@ function mixOf(id: string) {
     const rows = mixRows(byId.get(id)!, detail(id), matrix, byId, n => resolveName(index, n));
     return new Map(rows.map(r => [r.entry?.id ?? r.name, r]));
 }
+
+test('mianserin warnings survive partial loading and agree with the catalogue page', () => {
+    const page = mixOf('mianserin');
+    assert.equal(page.get('MAOIs')?.source, 'UK SmPC');
+    assert.equal(page.get('droperidol')?.verdict, 'Unsafe');
+    for (const id of ['moclobemide', 'phenelzine', 'maoi', 'tetrahydroharmine', 'droperidol', 'citalopram', 'hydroxyzine', 'haloperidol']) {
+        for (const [a, b] of [['mianserin', id], [id, 'mianserin']])
+            assert.ok(RANK[check(a, b, false).verdict] >= RANK.Unsafe, `${a} + ${b} without details`);
+    }
+    assert.equal(check('mianserin', 'phenelzine').source, 'UK SmPC');
+    assert.equal(check('mianserin', 'quinidine').source, 'ANSM');
+    // The French label doesn't name droperidol, so it isn't given as the source.
+    assert.equal(check('mianserin', 'droperidol').verdict, 'Unsafe');
+    assert.equal(check('mianserin', 'droperidol').source, 'AI');
+});
 
 test('a page’s Mixing covers the chart, families read as one', () => {
     const z = mixOf('zolpidem');

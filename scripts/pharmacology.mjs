@@ -24,6 +24,7 @@
 //   node scripts/pharmacology.mjs --refetch  fetch everything again
 //   node scripts/pharmacology.mjs --fetch    only fetch what isn't cached
 //   node scripts/pharmacology.mjs --write    only write, from the cache
+//   node scripts/pharmacology.mjs --save-targets  keep published targets before a full rebuild
 //   node scripts/pharmacology.mjs --dry      write nothing; SHOW=lsd,diazepam prints theirs
 //
 // LIST_WITHOUT=file lists the substances left without one or the other;
@@ -39,7 +40,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readStructures } from './lib/structures.mjs';
-import { fieldItems, plainText, sectionsOf, sentences, sound, unknownTemplates } from './lib/wikitext.mjs';
+import { boxOf, fieldItems, plainText, sectionsOf, sentences, sound, unknownTemplates } from './lib/wikitext.mjs';
 import { writtenByHand } from './lib/hand.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -93,6 +94,21 @@ async function readJson(file, fallback) {
 const files = (await fs.readdir(DIR)).filter(f => f.endsWith('.json'));
 const all = [];
 for (const f of files) all.push({ f, d: JSON.parse(await fs.readFile(path.join(DIR, f), 'utf8')) });
+// sync-substances removes every detail file. Keep the published Guide
+// rows separately from the raw cache, which can be empty on a CI runner.
+const SAVED = path.join(CACHE, 'published-targets.json');
+if (process.argv.includes('--save-targets')) {
+    // A retry may start after the old files were removed but before
+    // their replacements got any targets. Keep that unfinished snapshot.
+    const targets = await readJson(SAVED, {});
+    for (const { d } of all) {
+        const { guide, acts } = d.pharmacology ?? {};
+        if (guide && acts?.length) targets[d.id] = { name: d.name, wikidata: d.wikidata, guide, acts };
+    }
+    await fs.mkdir(CACHE, { recursive: true });
+    await fs.writeFile(SAVED, JSON.stringify(targets));
+    process.exit(0);
+}
 const linked = [...new Set(all.map(({ d }) => d.wikidata).filter(Boolean))];
 
 /* ── Wikidata: the article, and what it treats ───────────────────────── */
@@ -129,7 +145,10 @@ if (unasked.length && !offline) {
 // Guide's own table, and only the Guide's number for each substance is taken
 // from Wikidata.
 const GUIDE = path.join(CACHE, 'pharmacology-guide.json');
-const guide = refetch ? {} : await readJson(GUIDE, {});
+const csv = process.env.GTOPDB_CSV;
+const key = process.env.GTP_API_KEY;
+const guide = await readJson(GUIDE, {});
+if (refetch) guide.ids = {};
 guide.ids ??= {};
 const numberless = linked.filter(q => !(q in guide.ids));
 if (numberless.length && !offline) {
@@ -138,8 +157,6 @@ if (numberless.length && !offline) {
         for (const q of part) guide.ids[q] = null;
         for (const r of await sparql(`SELECT ?item ?g WHERE { VALUES ?item { ${part.map(q => `wd:${q}`).join(' ')} } ?item wdt:P595 ?g }`)) guide.ids[qid(r.item)] ??= r.g;
     }
-    await fs.mkdir(CACHE, { recursive: true });
-    await fs.writeFile(GUIDE, JSON.stringify(guide));
 }
 
 /** A table as rows of fields: quoted, with commas and line breaks inside the quotes. */
@@ -168,14 +185,28 @@ function csvRows(text) {
 const sameName = s => s.toLowerCase().replace(/<[^>]+>/g, '').replace(/[^a-z0-9]+/g, '');
 const ligandOf = d => guide.ids[d.wikidata] ?? guide.names?.[sameName(d.name)] ?? null;
 const ligandsWanted = () => [...new Set(all.map(({ d }) => ligandOf(d)).filter(Boolean))];
-if ((!guide.names || ligandsWanted().some(id => !guide.rows?.[id])) && !offline) {
+const needTable = refetch || !guide.names || ligandsWanted().some(id => !guide.rows?.[id]);
+const refreshTable = !!csv || (!offline && !!key && needTable);
+if (refreshTable) {
     console.log(`Reading the Guide to Pharmacology's interactions…`);
-    const res = await fetch('https://www.guidetopharmacology.org/DATA/interactions.csv', { headers: { 'User-Agent': UA } });
-    if (!res.ok) throw new Error(`the Guide's interactions: ${res.status}`);
-    const table = csvRows(await res.text());
+    let text;
+    if (csv) text = await fs.readFile(csv, 'utf8');
+    else {
+        const res = await fetch('https://www.guidetopharmacology.org/gtopdb-downloads?file=interactions.csv', {
+            headers: { 'User-Agent': UA, 'GTP-API-Key': key },
+            redirect: 'error',
+        });
+        if (!res.ok) throw new Error(`the Guide's interactions: ${res.status}`);
+        text = await res.text();
+    }
+    const table = csvRows(text);
     const head = table.findIndex(r => r.includes('Ligand ID') && r.includes('Target'));
+    const required = ['Ligand', 'Target Species', 'Type', 'Action', 'Primary Target', 'Affinity Median'];
+    if (head < 0 || !required.every(name => table[head].includes(name)))
+        throw new Error('Invalid GtoPdb interactions.csv header. Check GTOPDB_CSV or GTP_API_KEY.');
     const col = Object.fromEntries(table[head].map((name, i) => [name, i]));
     const body = table.slice(head + 1).filter(r => r[col['Ligand ID']] && r[col.Target]);
+    if (!body.length) throw new Error('Empty GtoPdb interactions.csv');
     guide.version = table[0]?.[0] ?? '';
     // Every ligand's name, so that a substance can be found by its own.
     guide.names = {};
@@ -194,41 +225,17 @@ if ((!guide.names || ligandsWanted().some(id => !guide.rows?.[id])) && !offline)
             affinity: Number(r[col['Affinity Median']]) || 0,
         });
     }
-    await fs.writeFile(GUIDE, JSON.stringify(guide));
     console.log(`${guide.version}: ${Object.values(guide.rows).filter(r => r.length).length} substances have interactions there`);
+} else if (needTable && !offline) {
+    console.warn('No GTOPDB_CSV or GTP_API_KEY. Keeping cached and previously published targets.');
 }
+if (!dry && (refreshTable || (!offline && numberless.length))) {
+    await fs.mkdir(CACHE, { recursive: true });
+    await fs.writeFile(GUIDE, JSON.stringify(guide));
+}
+const saved = refreshTable ? {} : await readJson(SAVED, {});
 
 /* ── Wikipedia: what the drug's infobox says ─────────────────────────── */
-
-// The box at the top of a drug's article holds, in a few words each, what a
-// page of prose would: what it's sold as and how it's taken, how much gets
-// in, what breaks it down and into what, how soon it works, for how long,
-// its half-life, and how it leaves. Kept as written; read when put together.
-const BOX_FIELDS = {
-    brands: 'tradename|trade_?names?',
-    routes: 'routes_of_administration|AdminRoutes',
-    kind: 'class|drug_class',
-    absorbed: 'bioavailability|Bioavail',
-    brokenDown: 'metabolism',
-    turnsInto: 'metabolites',
-    onset: 'onset',
-    halfLife: 'elimination_half-life|HalfLife',
-    lasts: 'duration_of_action',
-    leaves: 'excretion',
-    addiction: 'addiction_liability',
-    dependence: 'dependency_liability|dependence_liability',
-};
-/** The infobox's fields, each as it's written. */
-function boxOf(wikitext) {
-    const top = wikitext.slice(0, wikitext.search(/^==/m) >>> 0);
-    const out = {};
-    for (const [k, names] of Object.entries(BOX_FIELDS)) {
-        const m = new RegExp(`^[ \\t]*\\|[ \\t]*(?:${names})[ \\t]*=([\\s\\S]*?)(?=\\n[ \\t]*\\||\\n[ \\t]*\\}\\})`, 'im').exec(top);
-        const v = m?.[1].replace(/<!--[\s\S]*?-->/g, '').trim();
-        if (v) out[k] = v.slice(0, 1500);
-    }
-    return out;
-}
 
 const BOXES = path.join(CACHE, 'pharmacology-infobox.json');
 const boxes = refetch ? {} : await readJson(BOXES, {});
@@ -451,7 +458,8 @@ if (unlooked.length && !offline) {
 /* ── Wikipedia: the infoboxes not read along with their articles ────── */
 
 const boxTitles = [...new Set([...titles, ...Object.values(byName).filter(v => v?.secs).map(v => v.title)])];
-const unboxed = boxTitles.filter(t => !(t in boxes));
+// Earlier parses could swallow the next field into the preceding one.
+const unboxed = boxTitles.filter(t => !(t in boxes) || Object.values(boxes[t] ?? {}).some(v => /\n\s*\|\s*\w+\s*=/.test(v)));
 if (unboxed.length && !offline) {
     console.log(`Reading the infobox of ${unboxed.length} Wikipedia articles…`);
     let n = 0;
@@ -912,6 +920,9 @@ for (const { d } of all) {
     // A substance written by hand says these in its own words: they aren't
     // this script's to replace (lib/hand.mjs).
     if (writtenByHand(d)) continue;
+    const snapshot = saved[d.id];
+    const same = snapshot && snapshot.wikidata === d.wikidata && snapshot.name === d.name;
+    const previous = d.pharmacology?.guide ? d.pharmacology : same ? snapshot : null;
     delete d.pharmacology;
     delete d.uses;
     delete d.sideEffects;
@@ -961,8 +972,15 @@ for (const { d } of all) {
 
     // What the Guide to Pharmacology records it binding to, if the Wikidata item is the substance's own.
     const mine = fact && (!fact.title || samePage(d, fact.title));
-    const ligand = !fact || mine ? ligandOf(d) : null;
-    const acts = ligand && guide.rows?.[ligand]?.length ? actsOf(guide.rows[ligand]) : [];
+    let ligand = !fact || mine ? ligandOf(d) : null;
+    const rows = ligand && guide.rows?.[ligand];
+    let acts = rows ? actsOf(rows) : [];
+    // Only a missing table allows a fallback. An empty row set from
+    // the Guide, a changed compound or a changed ligand takes precedence.
+    if (!refreshTable && !rows && (!fact || mine) && previous?.acts?.length && (!ligand || Number(ligand) === previous.guide)) {
+        ligand = previous.guide;
+        acts = previous.acts;
+    }
     if (how || acts.length || body.length || kind)
         d.pharmacology = { ...(how ?? {}), ...(acts.length ? { acts, guide: Number(ligand) } : {}), ...(kind ? { kind } : {}), ...(body.length ? { body } : {}), ...(body.length || kind ? { figures } : {}) };
     // Where no article says what it's used for, what Wikidata lists it for.
@@ -986,7 +1004,10 @@ for (const { d } of all) {
     for (const x of [how, uses, side]) if (x) from[x.source] = (from[x.source] ?? 0) + 1;
 }
 
-if (!dry) for (const { f, d } of all) await fs.writeFile(path.join(DIR, f), JSON.stringify(d));
+if (!dry) {
+    for (const { f, d } of all) await fs.writeFile(path.join(DIR, f), JSON.stringify(d));
+    await fs.rm(SAVED, { force: true });
+}
 if (process.env.SHOW) {
     const ids = process.env.SHOW.split(',');
     for (const { d } of all) if (ids.includes(d.id)) console.log(d.name, JSON.stringify({ pharmacology: d.pharmacology, uses: d.uses, sideEffects: d.sideEffects }, null, 1));

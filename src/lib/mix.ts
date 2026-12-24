@@ -1,6 +1,6 @@
-import { aliasList, squash, type ComboMatrix, type ComboStatus, type Detail, type IndexEntry } from './data';
+import { aliasList, squash, type Combination, type ComboMatrix, type ComboStatus, type Detail, type IndexEntry } from './data';
 import { tr } from './i18n';
-import { traitsOf, type Trait } from './traits';
+import { MAOIS, mianserinWithMaoi, traitsOf, type Trait } from './traits';
 
 /* Whether two substances are safe together. The answer comes from, in turn:
    each substance's own list of combinations (PsychonautWiki and TripSit, as
@@ -69,7 +69,6 @@ export const VERDICT: Record<
  *  to the entries it writes itself), by what they are. The harmala plants
  *  and the brew made with them are MAOIs by what's in them. */
 const SSRIS = new Set(['citalopram', 'escitalopram', 'fluoxetine', 'fluvoxamine', 'paroxetine', 'sertraline', 'dapoxetine']);
-const MAOIS = new Set(['moclobemide', 'tetrahydroharmine', 'peganum-harmala', 'banisteriopsis-caapi', 'ayahuasca']);
 
 /** Every name a combination list might use for this substance: its own
  *  names, and the groups it belongs to ("Opioids", "2C-x", "MAOIs"). */
@@ -154,7 +153,7 @@ function isBoilerplate(note?: string) {
   return !note || /^(documented .* interaction on|tripsit classification|listed as a significant drug interaction on wikidata)/i.test(note);
 }
 
-export type Source = 'PsychonautWiki' | 'TripSit' | 'Wikidata' | 'MtF.wiki' | 'ANSM' | 'FDA label' | 'Community reports' | 'Guess' | 'AI';
+export type Source = 'PsychonautWiki' | 'TripSit' | 'Wikidata' | NonNullable<Combination['from']> | 'Guess' | 'AI';
 
 export interface PairResult {
   a: IndexEntry;
@@ -527,6 +526,8 @@ export function checkPair(
   const found: PairResult[] = [];
   const keysA = namesFor(a);
   const keysB = namesFor(b);
+  const maoiPair = mianserinWithMaoi(a, b);
+  if (maoiPair) (a.id === 'mianserin' ? keysB : keysA).add('maois');
 
   const scan = (d: Detail | undefined, other: Set<string>) => {
     for (const c of d?.combinations ?? []) {
@@ -542,6 +543,10 @@ export function checkPair(
   };
   scan(detailA, keysB);
   scan(detailB, keysA);
+
+  // Keep the label's warning while the detail page is loading.
+  if (maoiPair && !found.some(r => r.source === 'UK SmPC'))
+    found.push({ a, b, verdict: 'Unsafe', source: 'UK SmPC' });
 
   if (matrix) {
     const lentA = borrowed(a);

@@ -16,7 +16,10 @@ interface Day {
 const days = (): Day[] => [
     {
         date: '2026-12-24',
-        lines: [tr('In a session’s chart and its saved picture, a long curve stops at the right edge instead of running on past it, and a medicine drawn from its half-life no longer squeezes the shorter curves into a corner.')],
+        lines: [
+            tr('Mianserin is now in the catalogue (with its timing from Timmer et al., 1985) and added to the Drug levels tab’s reference list against the AGNP 2017 range.'),
+            tr('In a session’s chart and its saved picture, a long curve stops at the right edge instead of running on past it, and a medicine drawn from its half-life no longer squeezes the shorter curves into a corner.'),
+        ],
     },
     {
         date: '2026-12-23',

@@ -527,6 +527,13 @@ every dose, timing and combination that changed. Nothing reaches the site
 until that list has been read and merged. It needs "Allow GitHub Actions to
 create and approve pull requests" under the repository's Actions settings.
 
+The Guide to Pharmacology [requires authentication for downloads](https://blog.guidetopharmacology.org/2026/11/20/gtopdb-download-changes-coming-soon/).
+Set the optional `GTP_API_KEY` Actions secret to fetch missing interactions.
+Locally, `GTOPDB_CSV=/path/to/interactions.csv npm run data` reads a downloaded
+table instead. Without either, the refresh uses cached interactions and
+keeps the published targets for matching substances when the cache is missing.
+New substances without a match get no targets until a table is supplied.
+
 Each substance's page ends with a link that opens a GitHub issue about it,
 for the reader who notices something wrong.
 

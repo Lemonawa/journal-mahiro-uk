@@ -468,6 +468,9 @@ const effects: Record<string, string> = {
 /** How two substances go together, as a combination's note says it. */
 const combos: Record<string, string> = {
     'Listed as a significant drug interaction on Wikidata.': 'Wikidata 列为重要的药物交互作用。',
+    'UK SmPC': '英国药品说明书',
+    'Do not combine mianserin with an MAOI. Ask your prescriber about the waiting period before switching in either direction.': '米安色林不可与单胺氧化酶抑制剂合用。无论从哪一种换到另一种，都请先向开药的医生确认需要间隔多久。',
+    'Combining mianserin with a medicine that prolongs the QT interval can cause a dangerous heart rhythm.': '米安色林与延长 QT 间期的药物合用，可能引发危险的心律失常。',
     'Documented dangerous interaction on PsychonautWiki.': 'PsychonautWiki 记载为危险的交互作用。',
     'Uncertain or unpredictable interaction on PsychonautWiki.': 'PsychonautWiki 记载为不确定或难以预料的交互作用。',
     'Documented unsafe interaction on PsychonautWiki.': 'PsychonautWiki 记载为不安全的交互作用。',

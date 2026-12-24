@@ -58,6 +58,17 @@ test('a drug is reckoned with for five half-lives, a day at least, and a labelâ€
     assert.ok(lingerHours('diazepam', detail('diazepam')) <= 21 * 24);
 });
 
+test('the mianserin and MAOI waiting period applies in either direction and only to that pair', () => {
+    const now = Date.UTC(2026, 10, 27);
+    const recent = (past: string, current: string, ago: number) =>
+        lingering([dose(past, now - ago)], { [past]: detail(past) }, now, undefined, byId.get(current), byId);
+    for (const [a, b] of [['moclobemide', 'mianserin'], ['mianserin', 'moclobemide'], ['tetrahydroharmine', 'mianserin'], ['mianserin', 'tetrahydroharmine']]) {
+        assert.equal(recent(a, b, 14 * DAY - 1).length, 1);
+        assert.equal(recent(a, b, 14 * DAY).length, 0);
+    }
+    assert.equal(recent('moclobemide', 'caffeine', 13 * DAY).length, 0);
+});
+
 test('what was logged days ago and is still at work is found; what has left is not', () => {
     const now = Date.UTC(2026, 10, 27, 20);
     const details = { fluoxetine: detail('fluoxetine'), pregabalin: detail('pregabalin'), sertraline: detail('sertraline') };

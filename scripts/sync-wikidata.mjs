@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { readStructures } from './lib/structures.mjs';
 import { writtenByHand } from './lib/hand.mjs';
 import { mendPairs } from './lib/pairs.mjs';
+import { addMianserinLabels } from './lib/mianserin.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.join(ROOT, 'public/data');
@@ -493,7 +494,8 @@ function opening(text) {
 /* ── sorting each item into the site's kinds ─────────────────────────── */
 
 const SALT = /\b(hydrochloride|dihydrochloride|hydrobromide|hydroiodide|sulfate|sulphate|bisulfate|maleate|citrate|tartrate|bitartrate|fumarate|mesylate|mesilate|besylate|besilate|phosphate|succinate|oxalate|nitrate|lactate|pamoate|napsylate|tosylate|hydrate|monohydrate|dihydrate|HCl|sodium|potassium|calcium|magnesium|bromide salt)\b/i;
-const NOT_SUBSTANCE = /pharmaceutical product|brand|trade name|mixture|combination drug|taxon|clinical trial|chemical reaction|protein|gene|receptor$/i;
+// `(?<![a-z])genes?\b` avoids matching "generation" in drug classes such as "second-generation antidepressive agents" (mianserin, Q416701).
+const NOT_SUBSTANCE = /pharmaceutical product|brand|trade name|mixture|combination drug|taxon|clinical trial|chemical reaction|protein|(?<![a-z])genes?\b|receptor$/i;
 
 const kindText = d => [...d.kinds, ...(d.hints ?? [])].join(' | ').toLowerCase();
 
@@ -879,6 +881,12 @@ for (const { id, name, d } of added) {
     const family = familyOf(d);
     const groups = groupsOf(d, kind, family);
     const aliases = plainAliases(d, name);
+    // The display name drops the stereochemical prefix from Wikidata's
+    // label. Keep it searchable along with the brand on the tablet box.
+    if (d.q === 'Q416701') {
+        for (const alias of ['(RS)-mianserin', 'Tolvon'])
+            if (!aliases.some(a => squash(a) === squash(alias))) aliases.push(alias);
+    }
     const summary = opening(enText[d.enwiki]);
     const ix = [...new Set(d.ix)].slice(0, 24);
     const detail = {
@@ -907,6 +915,7 @@ for (const { id, name, d } of added) {
         citations: [],
         helpfulLinks: links(d, name),
     };
+    if (d.q === 'Q416701') addMianserinLabels(detail);
     await fs.writeFile(path.join(SUBS, `${id}.json`), JSON.stringify(detail));
     newEntries.push({
         id,

@@ -54,6 +54,20 @@
         "url": "https://en.wikipedia.org/wiki/S-Adenosyl_methionine"
       },
       "why": "\"Oral SAM achieves peak plasma concentrations three to five hours after ingestion of an enteric-coated tablet\"; \"The half-life is about 100 minutes.\""
+    },
+    "mianserin": {
+      "rows": [
+        {
+          "roa": "Oral",
+          "halfLife": "33 h",
+          "peak": "1.4 h"
+        }
+      ],
+      "source": {
+        "name": "Timmer et al. (PubMed 3830718)",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/3830718/"
+      },
+      "why": "Wikipedia infobox gives a 21–61 h half-life (over the 48 h auto-draw limit) and no Tmax. Timmer et al. 1985 (60 mg oral tablets in healthy adults, sampled over 120 h): \"mean peak time for the solution was 1.1 +/- 0.2 h and for the tablets 1.4 +/- 0.2 h\" and \"the elimination half-life 33 +/- 5 h.\""
     }
   }
 }

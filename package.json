@@ -12,7 +12,7 @@
     "deploy": "npm run og && npm run sitemap && tsc -b && vite build && wrangler deploy",
     "sitemap": "node scripts/sitemap.mjs",
     "check-i18n": "node scripts/check-i18n.mjs",
-    "data": "node scripts/sync-substances.mjs && node scripts/sync-wikidata.mjs && node scripts/zh-data.mjs && node scripts/fetch-structures.mjs && node scripts/formulas.mjs && node scripts/cas.mjs && node scripts/cn-controlled.mjs && python3 scripts/shapes.py && node scripts/freeodwiki.mjs && node scripts/absorption.mjs && node scripts/prescribed.mjs && node scripts/pharmacology.mjs && node scripts/infobox-durations.mjs && node scripts/ai-fill.mjs && node scripts/reference-profiles.mjs && node scripts/general-durations.mjs && node scripts/check-doses.mjs",
+    "data": "node scripts/pharmacology.mjs --save-targets && node scripts/sync-substances.mjs && node scripts/sync-wikidata.mjs && node scripts/zh-data.mjs && node scripts/fetch-structures.mjs && node scripts/formulas.mjs && node scripts/cas.mjs && node scripts/cn-controlled.mjs && python3 scripts/shapes.py && node scripts/freeodwiki.mjs && node scripts/absorption.mjs && node scripts/prescribed.mjs && node scripts/pharmacology.mjs && node scripts/infobox-durations.mjs && node scripts/ai-fill.mjs && node scripts/reference-profiles.mjs && node scripts/general-durations.mjs && node scripts/check-doses.mjs",
     "test": "node scripts/test.mjs"
   },
   "dependencies": {

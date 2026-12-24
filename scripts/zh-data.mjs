@@ -85,6 +85,8 @@ const TAIWAN = {
     'black-tea': '紅茶',
     // The mood stabiliser, which no Wikidata label gave a Chinese name.
     lithium: '鋰鹽',
+    // Wikidata and Wikipedia title it 米塞林; 米安色林 is the standard name (and 米塞林 stays searchable).
+    mianserin: '米安色林',
     'green-tea': '綠茶',
     coffee: '咖啡',
     'monster-energy': '魔爪',
@@ -173,6 +175,7 @@ const MAINLAND = {
     isrib: 'ISRIB',
     'black-tea': '红茶',
     lithium: '锂盐',
+    mianserin: '米安色林',
     'green-tea': '绿茶',
     coffee: '咖啡',
     'monster-energy': '魔爪',

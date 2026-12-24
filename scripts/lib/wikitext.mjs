@@ -217,6 +217,38 @@ function tidy(p) {
         .trim();
 }
 
+// The box at the top of a drug's article holds, in a few words each, what a
+// page of prose would: what it's sold as and how it's taken, how much gets
+// in, what breaks it down and into what, how soon it works, for how long,
+// its half-life, and how it leaves. Kept as written; read when put together.
+const BOX_FIELDS = {
+    brands: 'tradename|trade_?names?',
+    routes: 'routes_of_administration|AdminRoutes',
+    kind: 'class|drug_class',
+    absorbed: 'bioavailability|Bioavail',
+    brokenDown: 'metabolism',
+    turnsInto: 'metabolites',
+    onset: 'onset',
+    halfLife: 'elimination_half-life|HalfLife',
+    lasts: 'duration_of_action',
+    leaves: 'excretion',
+    addiction: 'addiction_liability',
+    dependence: 'dependency_liability|dependence_liability',
+};
+/** The infobox's fields, each as it's written. */
+export function boxOf(wikitext) {
+    // A section comment can precede the field on the same line, e.g.
+    // "<!--Clinical data-->| tradename = Tolvon, others".
+    const top = wikitext.slice(0, wikitext.search(/^==/m) >>> 0).replace(/<!--[\s\S]*?-->/g, '');
+    const out = {};
+    for (const [k, names] of Object.entries(BOX_FIELDS)) {
+        const m = new RegExp(`^[ \\t]*\\|[ \\t]*(?:${names})[ \\t]*=([\\s\\S]*?)(?=\\n[ \\t]*\\||\\n[ \\t]*\\}\\})`, 'im').exec(top);
+        const v = m?.[1].trim();
+        if (v) out[k] = v.slice(0, 1500);
+    }
+    return out;
+}
+
 // Lists written as templates: {{ubl|a|b}}, {{plainlist|* a * b}}.
 const LISTS = new Set(['plainlist', 'plain list', 'ubl', 'ubli', 'unbulleted list', 'hlist', 'flatlist', 'bulleted list', 'cslist', 'collapsible list', 'indented plainlist', 'unordered list']);
 

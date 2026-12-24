@@ -161,6 +161,7 @@ export const LEVEL_DRUGS: LevelDrug[] = [
     },
     { id: 'duloxetine', group: 'antidepressant', name: ['Duloxetine', '度洛西汀', '度洛西汀'], unit: 'ng/mL', low: 30, high: 120, alert: 240, grade: 2, ids: ['duloxetine'] },
     { id: 'mirtazapine', group: 'antidepressant', name: ['Mirtazapine', '米氮平', '米氮平'], unit: 'ng/mL', low: 30, high: 80, alert: 160, grade: 2, ids: ['mirtazapine'] },
+    { id: 'mianserin', group: 'antidepressant', name: ['Mianserin', '米安色林', '米安色林'], unit: 'ng/mL', low: 15, high: 70, alert: 140, grade: 3, ids: ['mianserin'] },
     {
         id: 'bupropion',
         group: 'antidepressant',

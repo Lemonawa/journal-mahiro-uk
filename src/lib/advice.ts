@@ -1,5 +1,6 @@
 import { convertAmount, type Detail, type IndexEntry } from './data';
 import { courseForDose } from './time';
+import { mianserinWithMaoi } from './traits';
 import { SESSION_GAP, sessionsOf, type Ingestion, type JournalData, type Session } from './journal';
 
 /* What the journal says back, worked out from what's in it. Nothing here
@@ -62,13 +63,20 @@ export function lingerHours(id: string, detail?: Detail): number {
 
 /** The doses logged more than a day before `time` whose drug may still be
  *  at work then: the latest of each substance. */
-export function lingering(ingestions: Ingestion[], details: Record<string, Detail | undefined>, time: number, skipId?: string): Ingestion[] {
+export function lingering(
+    ingestions: Ingestion[], details: Record<string, Detail | undefined>, time: number, skipId?: string,
+    current?: IndexEntry, byId?: ReadonlyMap<string, IndexEntry>,
+): Ingestion[] {
     const latest = new Map<string, Ingestion>();
     for (const i of ingestions) {
         if (i.id === skipId) continue;
         const ago = time - i.time;
         if (ago <= DAY || ago > LINGER_DAYS * DAY) continue;
-        if (ago >= lingerHours(i.substance, details[i.substance]) * HOUR) continue;
+        // UK SmPC §4.5 gives two weeks after an MAOI and one to two
+        // weeks in reverse. Use the upper end only for this pair.
+        const other = byId?.get(i.substance);
+        const wait = current && other && mianserinWithMaoi(current, other) ? 14 * DAY : 0;
+        if (ago >= Math.max(wait, lingerHours(i.substance, details[i.substance]) * HOUR)) continue;
         const had = latest.get(i.substance);
         if (!had || had.time < i.time) latest.set(i.substance, i);
     }

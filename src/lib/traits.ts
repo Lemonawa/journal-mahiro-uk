@@ -143,6 +143,7 @@ export const AI_TRAITS: Record<string, Trait[]> = {
     lofepramine: T('serotonin anticholinergic qt'),
     // Other antidepressants
     mirtazapine: T('sedating dizzy'),
+    mianserin: T('sedating dizzy lowbp seizure qt'),
     trazodone: T('serotonin sedating qt lowbp'),
     bupropion: T('stimulant seizure'),
     agomelatine: T('liver'),
@@ -301,6 +302,16 @@ export const AI_TRAITS: Record<string, Trait[]> = {
 const ADRENERGIC = new Set(['cocaine', 'ephedrine', 'pseudoephedrine', 'methylphenidate']);
 
 const RESPIRATORY = /benzodiazepine|thienodiazepine|barbiturate|gabapentinoid/i;
+
+// Entries TripSit groups as MAOIs even without a catalogue group.
+export const MAOIS: ReadonlySet<string> = new Set(['moclobemide', 'tetrahydroharmine', 'peganum-harmala', 'banisteriopsis-caapi', 'ayahuasca']);
+
+/** The UK mianserin label covers MAOIs even when the catalogue has
+ *  only the trait for one of them (no TripSit group or detail page). */
+export function mianserinWithMaoi(a: IndexEntry, b: IndexEntry): boolean {
+    const other = a.id === 'mianserin' ? b : b.id === 'mianserin' ? a : undefined;
+    return !!other && (MAOIS.has(other.id.toLowerCase()) || other.groups?.includes('maois') || traitsOf(other).has('maoi'));
+}
 
 const BENZO = /benzodiazepine|thienodiazepine/i;
 

@@ -236,7 +236,7 @@ export function IngestionForm({
     const [matrix, setMatrix] = useState<ComboMatrix>();
     const [others, setOthers] = useState<Record<string, Detail>>({});
     const recent = useMemo(
-        () => data.ingestions.filter(i => i.id !== editing?.id && Math.abs(time - i.time) < 24 * 3600_000 && i.time <= time + 3600_000),
+        () => data.ingestions.filter(i => i.id !== editing?.id && Math.abs(time - i.time) <= DAY && i.time <= time + 3600_000),
         [data.ingestions, editing?.id, time],
     );
     useEffect(() => {
@@ -267,7 +267,10 @@ export function IngestionForm({
                     .then(d => setOthers(p => ({ ...p, [d.id]: d })))
                     .catch(() => {});
     }, [recent, older, meds, byId, others]);
-    const still = useMemo(() => (feat.on('lingering') ? lingering(data.ingestions, others, time, editing?.id) : []), [data.ingestions, others, time, editing?.id, feat.on]);
+    const still = useMemo(
+        () => (feat.on('lingering') ? lingering(data.ingestions, others, time, editing?.id, entry, byId) : []),
+        [data.ingestions, others, time, editing?.id, entry, byId, feat.on],
+    );
 
     // The session this dose would join (one within SESSION_GAP before it):
     // it always asks whether this starts a new one instead, on by default

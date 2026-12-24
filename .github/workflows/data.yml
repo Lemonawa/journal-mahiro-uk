@@ -49,6 +49,8 @@ jobs:
       - run: npm ci
 
       - name: Fetch and write the data
+        env:
+          GTP_API_KEY: ${{ secrets.GTP_API_KEY }}
         run: npm run data
 
       # The mix checker's floors, against the new data: a sync that turns
