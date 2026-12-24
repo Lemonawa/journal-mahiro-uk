@@ -1,5 +1,5 @@
 import { Roll } from './RollText';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { headerAction } from './PageHeader';
 import { Close, Expand } from './icons';
@@ -155,6 +155,7 @@ export interface ChartMark {
 export function SessionChart({ doses, now, height = H0, corner, marks }: { doses: ChartDose[]; now: number; height?: number; corner?: ReactNode; marks?: ChartMark[] }) {
     const H = Math.max(120, Math.round(height));
     const BASE = H - 36;
+    const plotClip = useId().replace(/:/g, '');
     const [box, setBox] = useState<HTMLDivElement | null>(null);
     const { width } = useElementSize(box);
     const W = Math.round(width);
@@ -175,19 +176,27 @@ export function SessionChart({ doses, now, height = H0, corner, marks }: { doses
     // scaled so the tallest stack fits under the top line.
     const groups = stacks(doses);
     const together = together0 ? loads(doses) : [];
-    const top = chartTop(doses, together0);
+    const top = chartTop(doses, together0, end);
     const yc = (lvl: number) => y(lvl / top);
 
-    /** A stack's curve as pieces, so a point on it can be found as well as drawn. */
-    const pieces = (ds: ChartDose[]): Piece[] => stackPieces(ds, x, yc);
+    /** A stack's curve as pieces, stopped at the chart's right edge, so a
+     *  point on it can be found as well as drawn without running off-chart. */
+    const pieces = (ds: ChartDose[]): Piece[] => stackPieces(ds, x, yc, end);
     const path = (ps: Piece[]) =>
         ps
             .map((p, k) => {
                 if ('line' in p) return `${k ? 'L' : 'M'}${p.line[0][0]} ${p.line[0][1]} L${p.line[1][0]} ${p.line[1][1]}`;
-                const [, c1, c2, e] = p.cubic;
-                return `C${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${e[0]} ${e[1]}`;
+                const [s, c1, c2, e] = p.cubic;
+                return `${k ? '' : `M${s[0]} ${s[1]} `}C${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${e[0]} ${e[1]}`;
             })
             .join(' ');
+    /** Area under a curve down to the baseline, even when clipped mid-curve at the right edge. */
+    const fillPath = (ps: Piece[], d: string) => {
+        const firstPt = 'line' in ps[0] ? ps[0].line[0] : ps[0].cubic[0];
+        const last = ps[ps.length - 1];
+        const lastPt = 'line' in last ? last.line[1] : last.cubic[3];
+        return `${d} L${lastPt[0]} ${BASE} L${firstPt[0]} ${BASE} Z`;
+    };
 
     const span = end - start;
     // The time the session began, under its first dot; hours too close to it make way.
@@ -230,6 +239,11 @@ export function SessionChart({ doses, now, height = H0, corner, marks }: { doses
                 role="img"
                 aria-label={tr('The session over time; press and slide along it to read any moment')}
             >
+                <defs>
+                    <clipPath id={`plot-${plotClip}`}>
+                        <rect x={LEFT - 2} y={-50} width={plotW + 2} height={H + 100} />
+                    </clipPath>
+                </defs>
                 {[0, 0.5, 1].map(l => (
                     <line key={l} x1={LEFT} x2={LEFT + plotW} y1={y(l)} y2={y(l)} className="tl-grid" />
                 ))}
@@ -243,46 +257,59 @@ export function SessionChart({ doses, now, height = H0, corner, marks }: { doses
                                 {clock(t)}
                             </text>
                         ))}
-                    {groups.map(ds =>
-                        ds.some(d => d.course) ? (
-                            <DrawnCurve
-                                key={ds[0].id}
-                                d={path(pieces(ds))}
-                                color={ds[0].color}
-                                fillOpacity={cx === null ? 0.1 : 0.07}
-                                delay={(order.get(ds[0].id) ?? 0) + 60}
-                                height={H}
+                    <g clipPath={`url(#plot-${plotClip})`}>
+                        {groups.map(ds => {
+                            if (!ds.some(d => d.course)) return null;
+                            const ps = pieces(ds);
+                            if (!ps.length) return null;
+                            const d = path(ps);
+                            return (
+                                <DrawnCurve
+                                    key={ds[0].id}
+                                    d={d}
+                                    fillD={fillPath(ps, d)}
+                                    color={ds[0].color}
+                                    fillOpacity={cx === null ? 0.1 : 0.07}
+                                    delay={(order.get(ds[0].id) ?? 0) + 60}
+                                    height={H}
+                                />
+                            );
+                        })}
+                        {/* Different drugs of one kind at work together: their sum, dashed,
+                            over their own curves. */}
+                        {together.map(l => {
+                            const ps = pieces(l.ds);
+                            if (!ps.length) return null;
+                            return (
+                                <path
+                                    key={l.kind}
+                                    d={path(ps)}
+                                    fill="none"
+                                    stroke={loadColor(l.kind)}
+                                    strokeWidth={2}
+                                    strokeDasharray="5 4"
+                                    opacity={0.9}
+                                    className="chart-appear"
+                                    style={{ animationDelay: `${landed}ms` }}
+                                />
+                            );
+                        })}
+                    </g>
+                    {doses
+                        .filter(d => d.time >= start && d.time <= end)
+                        .map(d => (
+                            <circle
+                                key={`dot-${d.id}`}
+                                cx={x(d.time)}
+                                cy={y(0)}
+                                r={4}
+                                fill="var(--bg)"
+                                stroke={d.color}
+                                strokeWidth={2}
+                                className="chart-mark"
+                                style={{ animationDelay: `${order.get(d.id) ?? 0}ms` }}
                             />
-                        ) : null,
-                    )}
-                    {/* Different drugs of one kind at work together: their sum, dashed,
-                        over their own curves. */}
-                    {together.map(l => (
-                        <path
-                            key={l.kind}
-                            d={path(pieces(l.ds))}
-                            fill="none"
-                            stroke={loadColor(l.kind)}
-                            strokeWidth={2}
-                            strokeDasharray="5 4"
-                            opacity={0.9}
-                            className="chart-appear"
-                            style={{ animationDelay: `${landed}ms` }}
-                        />
-                    ))}
-                    {doses.map(d => (
-                        <circle
-                            key={`dot-${d.id}`}
-                            cx={x(d.time)}
-                            cy={y(0)}
-                            r={4}
-                            fill="var(--bg)"
-                            stroke={d.color}
-                            strokeWidth={2}
-                            className="chart-mark"
-                            style={{ animationDelay: `${order.get(d.id) ?? 0}ms` }}
-                        />
-                    ))}
+                        ))}
                     {/* How it felt, where it was felt: a fine upright with its mark on Shulgin's scale above. */}
                     {felt.map(m => (
                         <g key={m.id} className="chart-appear" style={{ animationDelay: `${landed}ms` }}>

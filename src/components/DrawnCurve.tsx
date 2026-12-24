@@ -50,13 +50,16 @@ const reduced = () => typeof window !== 'undefined' && !!window.matchMedia?.('(p
 
 export function DrawnCurve({
     d,
+    fillD,
     color,
     fillOpacity,
     delay = 0,
     height,
 }: {
-    /** The curve as an open path, baseline to baseline. */
+    /** The curve as an open path. */
     d: string;
+    /** The closed area under the curve; defaults to closing `d` directly. */
+    fillD?: string;
     color: string;
     fillOpacity: number;
     /** When to start, ms after it appears: doses in the order taken. */
@@ -153,7 +156,7 @@ export function DrawnCurve({
                     <feGaussianBlur ref={blur} stdDeviation="0 0" />
                 </filter>
             </defs>
-            <path d={`${d} Z`} fill={color} opacity={fillOpacity} stroke="none" clipPath={`url(#cw-${uid})`} />
+            <path d={fillD ?? `${d} Z`} fill={color} opacity={fillOpacity} stroke="none" clipPath={`url(#cw-${uid})`} />
             <path ref={line} {...stroke} clipPath={`url(#cs-${uid})`} />
             {/* The streak: cut first, then blurred, so it has no hard edge. */}
             <g ref={streak} filter={`url(#mb-${uid})`}>

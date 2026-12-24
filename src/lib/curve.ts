@@ -17,19 +17,30 @@ export interface CurveDose {
     group?: string;
 }
 
+/** How long a half-life-only curve stretches the chart's clock: 12 hours at
+ *  most, matching `sessionEnd` (lib/advice.ts), so a daily medicine's multi-day
+ *  clearance doesn't squash the night's other curves into a corner. */
+const MAX_HALF_LIFE_SPAN = 12 * 60;
+
 /** The time a night is shown over: from a quarter of an hour before its
  *  first dose to a little after its last curve lands, and to "now" if
- *  that's in it or just after. `now` null leaves now out of it. */
+ *  that's in it, just after, or while any dose is still at work (a
+ *  half-life-only curve runs on past its 12 hours). `now` null leaves now
+ *  out of it. */
 export function nightSpan(doses: CurveDose[], now: number | null): { first: number; start: number; end: number } {
     const first = Math.min(...doses.map(d => d.time));
-    const ends = doses.map(d => d.time + (d.course ? d.course.over : 60) * MIN);
+    const ends = doses.map(d => {
+        const over = d.course ? (d.course.fromHalfLife ? Math.min(d.course.over, MAX_HALF_LIFE_SPAN) : d.course.over) : 60;
+        return d.time + over * MIN;
+    });
     let start = first - 15 * MIN;
     let end = Math.max(...ends, first + 2 * 3600_000);
     // A little room after the last curve lands, so it doesn't run into the edge.
     end += (end - start) * 0.06;
     if (now !== null) {
-        // Now inside the night, or just after it: show it.
-        if (now > start && now < end + 3 * 3600_000) end = Math.max(end, now + 20 * MIN);
+        // Now inside the night, just after it, or with a dose still at work: show it.
+        const atWork = doses.some(d => d.course && now >= d.time && now < d.time + d.course.over * MIN);
+        if (now > start && (atWork || now < end + 3 * 3600_000)) end = Math.max(end, now + 20 * MIN);
     }
     end = Math.min(end, start + 36 * 3600_000);
     if (now !== null && now < start) start = Math.min(start, now);
@@ -98,13 +109,70 @@ function stackSpan(ds: CurveDose[]): [number, number] {
     return [Math.min(...timed.map(d => d.time)), Math.max(...timed.map(d => d.time + d.course!.over * MIN))];
 }
 
+/** Cuts a monotonic curve cleanly at `maxX`, splitting any line or cubic
+ *  Bézier that crosses it (de Casteljau), so long curves stop at the chart's
+ *  right edge rather than running past it. */
+export function clipPieces(pieces: Piece[], maxX: number): Piece[] {
+    const out: Piece[] = [];
+    for (const p of pieces) {
+        if ('line' in p) {
+            const [[x0, y0], [x1, y1]] = p.line;
+            if (x0 >= maxX) break;
+            if (x1 <= maxX) {
+                out.push(p);
+            } else {
+                const u = (maxX - x0) / (x1 - x0);
+                out.push({ line: [[x0, y0], [maxX, y0 + u * (y1 - y0)]] });
+                break;
+            }
+        } else {
+            const [p0, p1, p2, p3] = p.cubic;
+            if (p0[0] >= maxX) break;
+            if (p3[0] <= maxX) {
+                out.push(p);
+            } else {
+                const bx = (u: number) =>
+                    (1 - u) ** 3 * p0[0] + 3 * (1 - u) ** 2 * u * p1[0] + 3 * (1 - u) * u ** 2 * p2[0] + u ** 3 * p3[0];
+                let lo = 0;
+                let hi = 1;
+                for (let k = 0; k < 48; k++) {
+                    const mid = (lo + hi) / 2;
+                    if (bx(mid) < maxX) lo = mid;
+                    else hi = mid;
+                }
+                const u = (lo + hi) / 2;
+                const lerp = (a: [number, number], b: [number, number]): [number, number] => [
+                    a[0] + (b[0] - a[0]) * u,
+                    a[1] + (b[1] - a[1]) * u,
+                ];
+                const q0 = lerp(p0, p1);
+                const q1 = lerp(p1, p2);
+                const q2 = lerp(p2, p3);
+                const r0 = lerp(q0, q1);
+                const r1 = lerp(q1, q2);
+                const s0 = lerp(r0, r1);
+                out.push({ cubic: [p0, [Math.min(q0[0], maxX), q0[1]], [Math.min(r0[0], maxX), r0[1]], [maxX, s0[1]]] });
+                break;
+            }
+        }
+    }
+    return out;
+}
+
 /** A stack's curve: one dose's own, or, for several, their levels added
  *  at each moment, so a second glass on the first draws one curve that
- *  rises again, higher and longer, not two side by side. */
-export function stackPieces(ds: CurveDose[], x: (t: number) => number, y: (level: number) => number): Piece[] {
+ *  rises again, higher and longer, not two side by side. When `until` is
+ *  given, the curve stops there instead of running past the chart's edge. */
+export function stackPieces(ds: CurveDose[], x: (t: number) => number, y: (level: number) => number, until?: number): Piece[] {
     const timed = ds.filter(d => d.course);
-    if (timed.length === 1) return curvePieces(timed[0], x, y);
-    const [a, b] = stackSpan(timed);
+    if (!timed.length) return [];
+    if (timed.length === 1) {
+        const ps = curvePieces(timed[0], x, y);
+        return until == null ? ps : clipPieces(ps, x(until));
+    }
+    const [a, b0] = stackSpan(timed);
+    const b = until == null ? b0 : Math.min(b0, until);
+    if (b <= a) return [];
     const n = 240;
     const pts: [number, number][] = [];
     for (let k = 0; k <= n; k++) {
@@ -115,13 +183,17 @@ export function stackPieces(ds: CurveDose[], x: (t: number) => number, y: (level
 }
 
 /** The highest any stack reaches, and never under 1: the charts scale
- *  their curves by it, so a stack two doses tall fits under the top line. */
-export function stackTop(doses: StackDose[]): number {
+ *  their curves by it, so a stack two doses tall fits under the top line.
+ *  When `until` is given, matches `stackPieces`'s sampling window so drawn
+ *  points never overshoot the top gridline. */
+export function stackTop(doses: StackDose[], until?: number): number {
     let top = 1;
     for (const ds of stacks(doses)) {
         const timed = ds.filter(d => d.course);
         if (timed.length < 2) continue;
-        const [a, b] = stackSpan(timed);
+        const [a, b0] = stackSpan(timed);
+        const b = until == null ? b0 : Math.min(b0, until);
+        if (b <= a) continue;
         for (let k = 0; k <= 240; k++) {
             const t = a + ((b - a) * k) / 240;
             top = Math.max(top, timed.reduce((s, d) => s + levelAt(d, t), 0));
@@ -183,10 +255,12 @@ export function loads<T extends StackDose & { load?: LoadKind }>(doses: T[]): { 
 }
 
 /** The highest a stack or a load reaches, never under 1. */
-export function chartTop(doses: (StackDose & { load?: LoadKind })[], withLoads = true): number {
-    let top = stackTop(doses);
+export function chartTop(doses: (StackDose & { load?: LoadKind })[], withLoads = true, until?: number): number {
+    let top = stackTop(doses, until);
     for (const { ds } of withLoads ? loads(doses) : []) {
-        const [a, b] = stackSpan(ds);
+        const [a, b0] = stackSpan(ds);
+        const b = until == null ? b0 : Math.min(b0, until);
+        if (b <= a) continue;
         for (let k = 0; k <= 240; k++) {
             const t = a + ((b - a) * k) / 240;
             top = Math.max(top, ds.reduce((s, d) => s + levelAt(d, t), 0));

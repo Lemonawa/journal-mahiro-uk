@@ -1,5 +1,5 @@
 import { loadStructure } from '../components/Molecule';
-import { chartTop, clockTimes, curvePieces, loads, nightSpan, stackEnd, stackPieces, stacks, type CurveDose, type LoadKind } from './curve';
+import { chartTop, clipPieces, clockTimes, curvePieces, loads, nightSpan, stackEnd, stackPieces, stacks, type CurveDose, type LoadKind } from './curve';
 import { canvasColour as colour } from './canvasColour';
 import { currentLang, dateLocale, tr } from './i18n';
 import { featureOn } from './features';
@@ -251,9 +251,10 @@ function angler(span: { start: number; end: number }) {
 }
 
 /** Samples along a dose's curve: its time, and its level from 0 to 1. */
-function samples(d: CurveDose): [number, number][] {
+function samples(d: CurveDose, until?: number): [number, number][] {
     const out: [number, number][] = [];
-    for (const p of curvePieces(d, t => t, l => l)) {
+    const ps = curvePieces(d, t => t, l => l);
+    for (const p of until == null ? ps : clipPieces(ps, until)) {
         if ('line' in p) {
             const [[t0, l0], [t1, l1]] = p.line;
             for (let k = 0; k <= 24; k++) out.push([t0 + ((t1 - t0) * k) / 24, l0 + ((l1 - l0) * k) / 24]);
@@ -284,7 +285,7 @@ function dial(ctx: CanvasRenderingContext2D, p: NightPicture, cx: number, cy: nu
     const inner = outer * 0.5;
     const span = nightSpan(p.doses, p.now?.at ?? null);
     const angle = angler(span);
-    const order = [...p.doses].sort((a, b) => a.time - b.time);
+    const order = [...p.doses].filter(d => d.time >= span.start && d.time <= span.end).sort((a, b) => a.time - b.time);
     const n = order.length;
     const pitch = (outer - inner) / Math.max(n, 1);
     const width = Math.max(6, Math.min(40, pitch - 10));
@@ -312,11 +313,12 @@ function dial(ctx: CanvasRenderingContext2D, p: NightPicture, cx: number, cy: nu
         ctx.stroke();
     }
 
-    // The ribbons.
+    // The ribbons, stopped at the dial's end so a long curve never crosses the gap.
     order.forEach((d, k) => {
         if (!d.course) return;
         const r = radius(k);
-        const pts = samples(d);
+        const pts = samples(d, span.end);
+        if (pts.length < 2) return;
         const edge = (sign: 1 | -1) => pts.map(([t, l]): [number, number] => {
             const a = angle(t);
             const rr = r + sign * Math.max(1.5, (l * width) / 2);
@@ -347,7 +349,7 @@ function dial(ctx: CanvasRenderingContext2D, p: NightPicture, cx: number, cy: nu
     });
 
     // Now, on a night still going: a dotted line across the rings.
-    if (p.now) {
+    if (p.now && p.now.at >= span.start && p.now.at <= span.end) {
         const a = angle(p.now.at);
         ctx.strokeStyle = C.text;
         ctx.lineWidth = 2;
@@ -483,23 +485,36 @@ function timeline(ctx: CanvasRenderingContext2D, p: NightPicture, x0: number, y0
     for (const l of [0, 0.5, 1]) ctx.fillRect(x0, Math.round(y(l)) - 1, w, 2);
     // Doses of one thing are one curve, their levels added, as on the chart.
     const withLoads = featureOn('together');
-    const top = chartTop(p.doses, withLoads);
+    const top = chartTop(p.doses, withLoads, span.end);
     const yc = (level: number) => y(level / top);
-    const groups = stacks(p.doses).filter(ds => ds.some(d => d.course));
-    const trace = (ds: CurveDose[]) => {
+    const drawnGroups = stacks(p.doses)
+        .filter(ds => ds.some(d => d.course))
+        .map(ds => ({ ds, ps: stackPieces(ds, x, yc, span.end) }))
+        .filter(g => g.ps.length > 0);
+    const trace = (ps: ReturnType<typeof stackPieces>) => {
         ctx.beginPath();
-        stackPieces(ds, x, yc).forEach((piece, k) => {
+        ps.forEach((piece, k) => {
             if ('line' in piece) {
                 if (!k) ctx.moveTo(piece.line[0][0], piece.line[0][1]);
                 ctx.lineTo(piece.line[1][0], piece.line[1][1]);
             } else {
-                const [, c1, c2, e] = piece.cubic;
+                const [s, c1, c2, e] = piece.cubic;
+                if (!k) ctx.moveTo(s[0], s[1]);
                 ctx.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], e[0], e[1]);
             }
         });
     };
-    for (const ds of groups) {
-        trace(ds);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x0 - 2, nowTop, w + 2, base - nowTop + 4);
+    ctx.clip();
+    for (const { ds, ps } of drawnGroups) {
+        const firstPt = 'line' in ps[0] ? ps[0].line[0] : ps[0].cubic[0];
+        const last = ps[ps.length - 1];
+        const lastPt = 'line' in last ? last.line[1] : last.cubic[3];
+        trace(ps);
+        ctx.lineTo(lastPt[0], base);
+        ctx.lineTo(firstPt[0], base);
         ctx.closePath();
         ctx.fillStyle = colour(ds[0].color);
         ctx.globalAlpha = 0.1;
@@ -509,8 +524,8 @@ function timeline(ctx: CanvasRenderingContext2D, p: NightPicture, x0: number, y0
     ctx.lineWidth = 4;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    for (const ds of groups) {
-        trace(ds);
+    for (const { ds, ps } of drawnGroups) {
+        trace(ps);
         ctx.strokeStyle = colour(ds[0].color);
         ctx.stroke();
     }
@@ -519,13 +534,15 @@ function timeline(ctx: CanvasRenderingContext2D, p: NightPicture, x0: number, y0
     ctx.setLineDash([10, 8]);
     ctx.globalAlpha = 0.85;
     for (const l of withLoads ? loads(p.doses) : []) {
-        trace(l.ds);
+        const ps = stackPieces(l.ds, x, yc, span.end);
+        if (!ps.length) continue;
+        trace(ps);
         ctx.strokeStyle = l.kind === 'depressant' ? C.depressant : C.stimulant;
         ctx.stroke();
     }
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 1;
+    ctx.restore();
     for (const d of order) {
+        if (d.time < span.start || d.time > span.end) continue;
         ctx.beginPath();
         ctx.arc(x(d.time), y(0), 8, 0, Math.PI * 2);
         ctx.fillStyle = C.card;
@@ -787,7 +804,9 @@ export async function draw(p: NightPicture): Promise<Blob> {
     let chartH = 0;
     let outer = 0;
     if (dialHead) {
-        const sideways = (ACROSS - 2 * 24) / 2 - 64 - labelWidth(ctx, p.doses);
+        const span = nightSpan(p.doses, p.now?.at ?? null);
+        const visible = p.doses.filter(d => d.time >= span.start && d.time <= span.end);
+        const sideways = (ACROSS - 2 * 24) / 2 - 64 - labelWidth(ctx, visible);
         outer = Math.max(180, Math.min(300, sideways));
         chartH = 2 * outer + 2 * MARGIN;
     } else if (showChart) chartH = timelineBox(p, inner).h + 2 * PAD - 8;
