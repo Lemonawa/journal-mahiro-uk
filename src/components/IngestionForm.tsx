@@ -1,5 +1,5 @@
 import { Roll } from './RollText';
-import { TIER_TONE, extremeFrom, railOf } from '../lib/doseBands';
+import { LABEL_PLACES, TIER_TONE, extremeFrom, labelPlace, outsideLevels, railOf, thresholdOf } from '../lib/doseBands';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadCombos, loadDetail, search, type ComboMatrix, type Detail, type DoseRow, type IndexEntry, convertAmount, doseText as amountText, fmtAmount, fmtDose, isPerKg, nameOf, unitText } from '../lib/data';
 import { SESSION_GAP, STOMACHS, namesOf, sessionsOf, useJournal, type Ingestion, type Prefill, type Stomach } from '../lib/journal';
@@ -74,9 +74,11 @@ function whenText(t: number) {
 
 const STOMACH_NAMES: Record<Stomach, string> = { empty: 'Empty', quarter: 'A little food', half: 'Half full', full: 'Full', very: 'Very full' };
 
-type Band = 'below' | 'threshold' | 'light' | 'common' | 'strong' | 'heavy' | 'extreme';
+type Band = 'below' | 'under' | 'over' | 'threshold' | 'light' | 'common' | 'strong' | 'heavy' | 'extreme';
 const BAND_NAMES: Record<Band, string> = {
     below: 'Below threshold',
+    under: 'Below the source’s levels',
+    over: 'Above the source’s levels',
     threshold: 'Threshold',
     light: 'Light',
     common: 'Common',
@@ -88,16 +90,19 @@ const BAND_TONE: Record<Band, string> = TIER_TONE;
 
 export function bandOf(row: DoseRow, v: number): Band | null {
     const seg = row.segments;
-    if (!seg) return null;
-    const threshold = parseFloat(row.threshold ?? '');
-    if (Number.isFinite(threshold) && v < threshold) return 'below';
+    if (!seg || row.label) return null;
+    const threshold = thresholdOf(row);
+    if (threshold != null && v < threshold) return 'below';
+    const outside = outsideLevels(row, v);
+    if (outside) return outside;
     const extreme = extremeFrom(row);
     if (extreme != null && v >= extreme) return 'extreme';
     for (const b of ['heavy', 'strong', 'common', 'light'] as const) {
         const s = seg[b];
         if (s && v >= s[0]) return b;
     }
-    if (!seg.light || v >= seg.light[0]) return null;
+    const least = seg.light?.[0] ?? seg.common?.[0];
+    if (least == null || v >= least) return null;
     return railOf(row).threshold != null ? 'threshold' : 'below';
 }
 
@@ -209,6 +214,7 @@ export function IngestionForm({
             ? tr('{0} {1}/kg at {2}', { 0: fmtAmount(dose / weight.kg), 1: unit, 2: formatWeight(weight.kg, weight.unit) })
             : null;
     const band = row && inRowUnit != null ? bandOf(row, inRowUnit) : null;
+    const place = row && inRowUnit != null ? labelPlace(row, inRowUnit) : null;
     const rail = useMemo(() => (row?.segments ? railOf(row) : null), [row]);
     const railPress = useRef<number | null>(null);
     const slideTo = (el: HTMLElement, clientX: number) => {
@@ -706,13 +712,13 @@ export function IngestionForm({
                                 onPointerCancel={() => (railPress.current = null)}
                             >
                                 <LevelRail
-                                    zones={rail.zones}
+                                    zones={row.label ? undefined : rail.zones}
                                     domain={rail.domain}
                                     breakFrom={rail.breakFrom}
                                     value={Math.min(Math.max(inRowUnit, rail.domain[0]), rail.domain[1])}
                                     band={row.segments.common ? { low: row.segments.common[0], high: row.segments.common[1] } : { low: inRowUnit, high: inRowUnit }}
-                                    label={band ? tr(BAND_NAMES[band]) : undefined}
-                                    tone={band ? BAND_TONE[band] : ''}
+                                    label={place ? tr(LABEL_PLACES[place]) : band ? tr(BAND_NAMES[band]) : undefined}
+                                    tone={band ? BAND_TONE[band] : place ? 'text-[var(--text)]' : ''}
                                 />
                             </div>
                         )}

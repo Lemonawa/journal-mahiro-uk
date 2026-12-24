@@ -14,9 +14,11 @@
 // adult for any of them (alprazolam's 4 mg a day, chlordiazepoxide's 300 mg
 // in alcohol withdrawal), so nothing a label allows is marked as above it.
 // A medicine sold without a prescription has `otc`, and its figures are the
-// packet's directions, in milligrams (Tylenol Extra Strength: two 500 mg
-// tablets, six in 24 hours). `label` is the label's set id on DailyMed.
+// packet's directions, in milligrams. `label` is the label's set id on DailyMed.
 // Bupropion has no `single`: its levels here are amounts for a day.
+//
+// The medicines whose rows are their label's own doses (ibuprofen, naproxen,
+// paracetamol, aspirin, citalopram) are in scripts/lib/label-doses.mjs.
 //
 // Left out: opioids whose labels set no ceiling (oxycodone, morphine,
 // hydromorphone, methadone, fentanyl), doses set by body weight (ketamine,
@@ -58,7 +60,6 @@ export const PRESCRIBED = {
   clonidine: { Oral: { daily: 2400, label: '00c6d67a-bb11-4884-9eeb-4e1b8701a08b' } },
   trazodone: { Oral: { daily: 600, label: '007f38e0-653b-43e4-a1c1-b59997b2762a' } },
   mirtazapine: { Oral: { single: 45, daily: 45, label: '0f19ab40-1a30-4ac2-9bd7-c2f8199e29e1' } },
-  citalopram: { Oral: { single: 40, daily: 40, label: '0109f365-bebd-4810-a56f-4451e10245db' } },
   bupropion: { Oral: { daily: 450, label: '0961f83e-25e9-4ffc-8669-44e4e9169978' } },
   quetiapine: { Oral: { daily: 800, label: '02b19885-2987-4c46-8d2a-5e59656f72e8' } },
   olanzapine: { Oral: { daily: 20, label: '002dd00f-7946-ea4f-e063-6294a90a5916' } },
@@ -88,10 +89,6 @@ export const PRESCRIBED = {
   demerol: { Oral: { single: 150, label: '15bc51a8-1e24-4d33-9a2f-05a41c29acf0' } },
   buprenorphine: { Sublingual: { daily: 24, label: '11686845-f5fd-4e96-8a4f-9b132bf48840' } },
   loperamide: { Oral: { single: 4, daily: 16, label: '03c907d5-87f8-47a6-9544-5a24f5272739' } },
-  ibuprofen: { Oral: { single: 800, daily: 3200, label: '00872852-680a-41b3-901b-b991b12a176d' } },
-  naproxen: { Oral: { daily: 1500, label: '000155a8-709c-44e5-a75f-cd890f3a7caf' } },
-  apap: { Oral: { single: 1000, daily: 3000, otc: true, label: '015a6179-bacb-452d-b594-4de628ddc11d' } },
-  aspirin: { Oral: { single: 650, daily: 3900, otc: true, label: '070d5713-e018-2913-e054-00144ff8d46c' } },
   diphenhydramine: { Oral: { single: 50, daily: 300, otc: true, label: '224ba2a3-1a93-29c8-e063-6394a90a9bef' } },
   dramamine: { Oral: { single: 100, daily: 400, otc: true, label: 'f9302a5a-295a-4501-9332-e3f5eb387362' } },
   dextromethorphan: { Oral: { single: 30, daily: 120, otc: true, label: '472c5c1f-eb5a-444b-a17e-f0d71007fb15' } },

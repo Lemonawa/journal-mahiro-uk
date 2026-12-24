@@ -270,6 +270,12 @@ findings (lorazepam's only row there is an orphan receptor), and Wikidata's
 copy of them gets the kind of action wrong (olanzapine an agonist of the
 receptors it blocks), so neither is used.
 
+A dose ladder shows only levels its source has, or says which ones Oyama
+worked out (`scripts/lib/dose-levels.mjs`). Where the source has neither
+Strong nor Heavy, the levels it lacks are left out. Ibuprofen, naproxen,
+paracetamol, aspirin, citalopram and naloxone have their FDA label's doses in
+place of a ladder (`scripts/lib/label-doses.mjs`).
+
 FreeODwiki's doses (`scripts/freeodwiki.mjs`) are taken only for a substance
 with none of its own, only as figures (a route's ladder and its timings),
 and only from its pages laid out as PsychonautWiki's are, most of which are

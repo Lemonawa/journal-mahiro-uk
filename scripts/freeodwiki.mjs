@@ -31,6 +31,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { asSourced } from './lib/dose-levels.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.join(ROOT, 'public/data');
@@ -307,7 +308,7 @@ function doseRow(route, tablet) {
     const domainMin = Math.max(0.05, Math.min(tier.threshold?.min ?? lightMin, lightMin) * 0.8);
     const domainMax = Math.max(heavyMin * 1.35, hi * 2.2);
     const n = v => Number(formatNum(v));
-    return {
+    return asSourced({
         roa: route.roa,
         source: 'FreeODwiki',
         unit,
@@ -320,7 +321,7 @@ function doseRow(route, tablet) {
         band: { low: n(lo), high: n(hi) },
         domain: [n(domainMin), n(domainMax)],
         segments: { light: [n(lightMin), n(lightMax)], common: [n(lo), n(hi)], strong: [n(strongMin), n(strongMax)], heavy: [n(heavyMin), n(domainMax * 0.96)] },
-    };
+    }, new Set(Object.keys(tier)));
 }
 
 /** "45–70 min", "2–5 h", as the other rows write a span. */

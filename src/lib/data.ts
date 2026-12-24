@@ -101,6 +101,20 @@ export interface DoseRow {
    *  without a prescription, so the label is the packet's. */
   prescribed?: { single?: number; daily?: number; otc?: boolean; note?: string; source: string; url: string };
   unit: string;
+  /** The label's own doses, for a medicine nobody takes for a high
+   *  (scripts/lib/label-doses.mjs). Such a row has no levels: `common` is
+   *  the ordinary amount, `single` the most the label gives at one time,
+   *  left out where it sets none (naloxone). */
+  label?: {
+    single?: number;
+    uses: { name: string; dose: [number, number]; says: string }[];
+    note?: string;
+    sources: { name: string; url: string }[];
+  };
+  /** The levels its source has no amount for, worked out from the ones it
+   *  has (scripts/lib/dose-levels.mjs). Where it has nothing above Common,
+   *  the levels it lacks are left out instead. */
+  filled?: ('light' | 'common' | 'strong' | 'heavy')[];
   threshold?: string;
   light?: string;
   common?: string;

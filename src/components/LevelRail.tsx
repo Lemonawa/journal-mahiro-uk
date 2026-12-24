@@ -202,16 +202,19 @@ const LevelRail: React.FC<LevelRailProps> = ({ value, band, domain, label, tone 
             />
 
             {(
-                [
-                    [bandL, marks ? marks[0] : band.low],
-                    [bandR, marks ? marks[1] : band.high],
-                ] as const
-            ).map(([i, v], n) => (
+                // A band of one amount (a 4 mg spray) is marked once.
+                (band.low === band.high && !marks
+                    ? [[bandL, band.low]]
+                    : [
+                          [bandL, marks ? marks[0] : band.low],
+                          [bandR, marks ? marks[1] : band.high],
+                      ]) as [number, React.ReactNode][]
+            ).map(([i, v], n, all) => (
                 <span
                     key={n}
                     // Two ends too near for both numbers to sit centred: each
                     // stands to its own side of its tick.
-                    className={`rail-label absolute bottom-0 ${bandR - bandL < 7 ? (n === 0 ? '-translate-x-full pe-0.5' : 'ps-0.5') : '-translate-x-1/2'} text-xs font-medium leading-none tabular-nums text-[var(--text-muted)]`}
+                    className={`rail-label absolute bottom-0 ${all.length > 1 && bandR - bandL < 7 ? (n === 0 ? '-translate-x-full pe-0.5' : 'ps-0.5') : '-translate-x-1/2'} text-xs font-medium leading-none tabular-nums text-[var(--text-muted)]`}
                     style={{ left: x(i), animationDelay: `${i * WAVE_MS + 120}ms` }}
                 >
                     {v}

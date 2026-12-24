@@ -8,16 +8,28 @@ import { PixelNumber } from './PixelNumber';
 import { Odometer } from './Odometer';
 import Tick from './Tick';
 import { fmt } from './SubstanceRow';
-import { dataText, isZh, tr } from '../lib/i18n';
+import { dataText, isZh, phraseList, tr } from '../lib/i18n';
 import type { Wording } from '../lib/wording';
-import { RECREATIONAL, TIER_TONE, extremeFrom, stepOf } from '../lib/doseBands';
+import { LABEL_PLACES, RECREATIONAL, TIER_TONE, extremeFrom, labelPlace, lastLevel, levelsEnd, outsideLevels, stepOf, thresholdOf } from '../lib/doseBands';
 
-type Band = 'below' | 'threshold' | 'light' | 'common' | 'strong' | 'heavy' | 'extreme';
+type Band = 'below' | 'under' | 'over' | 'threshold' | 'light' | 'common' | 'strong' | 'heavy' | 'extreme';
+
+/** A level the ruler has a stretch of, not a place outside them. */
+type Level = Exclude<Band, 'below' | 'under' | 'over'>;
 
 const BANDS: Record<Band, { label: string; says: string;}> = {
   below: {
     label: 'Below threshold',
     says: 'Most people feel little or nothing at this amount.',
+  },
+  /* Where the source's own levels stop short (lib/doseBands.ts). */
+  under: {
+    label: 'Below the source’s levels',
+    says: 'The source gives no level below Common.',
+  },
+  over: {
+    label: 'Above the source’s levels',
+    says: 'The source gives no level above {0}. That doesn’t mean a larger amount is safe.',
   },
   /* From the threshold up to where Light begins. */
   threshold: {
@@ -49,7 +61,7 @@ const BANDS: Record<Band, { label: string; says: string;}> = {
 
 /* What each band means for glucose, which isn't felt: how far it lifts
    blood sugar (lib/wording.ts). */
-const SUGAR_SAYS: Record<Exclude<Band, 'threshold' | 'extreme'>, string> = {
+const SUGAR_SAYS: Record<Exclude<Level | 'below', 'threshold' | 'extreme'>, string> = {
     below: 'Too little to lift blood sugar much.',
     light: 'A small lift in blood sugar, as from a few sweets.',
     common: 'What a low blood sugar is treated with: 15 to 20 g, then check again after 15 minutes.',
@@ -57,7 +69,7 @@ const SUGAR_SAYS: Record<Exclude<Band, 'threshold' | 'extreme'>, string> = {
     heavy: 'As much as a glucose tolerance test gives (75 g) or more: blood sugar climbs high, more so with diabetes.',
 };
 
-const ORDER: Exclude<Band, 'below'>[] = ['threshold', 'light', 'common', 'strong', 'heavy', 'extreme'];
+const ORDER: Level[] = ['threshold', 'light', 'common', 'strong', 'heavy', 'extreme'];
 
 /* What the sheet under Extreme's row says: that the amount is advised
    against, and what to do all the same. */
@@ -79,13 +91,8 @@ const EXTREME_INK = 'text-[color-mix(in_oklab,var(--tier-extreme)_90%,var(--text
 /* The level's colour, as a length of one spine down the left of the list:
    the ruler stood on end. One line from Threshold to Extreme that only
    changes colour; what breaks at Extreme breaks on the ruler itself. */
-function TierMark({ band }: { band: Exclude<Band, 'below'> }) {
+function TierMark({ band }: { band: Level }) {
   return <span aria-hidden="true" className={`absolute -inset-y-1.5 start-px w-[3px] bg-current ${TIER_TONE[band]}`} />;
-}
-
-function num(s?: string): number | null {
-  const m = s?.match(/[\d.]+/);
-  return m ? parseFloat(m[0]) : null;
 }
 
 /** How much, read the way hrt.mahiro.uk reads a level on its Overview: a
@@ -123,21 +130,22 @@ export function DoseRuler({
     // Extreme, where the ruler has it: Heavy then ends where it begins, and
     // the ruler runs on far enough past it to be drawn broken.
     const extreme = reported || wording === 'sugar' ? null : extremeFrom(row);
-    const seg: Partial<Record<Exclude<Band, 'below'>, [number, number]>> = { ...(row.segments ?? {}) };
+    const seg: Partial<Record<Level, [number, number]>> = { ...(row.segments ?? {}) };
     if (extreme != null && seg.heavy) {
       seg.heavy = [seg.heavy[0], extreme];
       seg.extreme = [extreme, extreme * 3];
     }
-    const threshold = num(row.threshold);
-    // The threshold is a level of its own, up to where Light begins.
-    if (!reported && wording !== 'sugar' && !row.says && threshold != null && seg.light && threshold < seg.light[0]) {
-      seg.threshold = [threshold, seg.light[0]];
+    const threshold = thresholdOf(row);
+    // The threshold is a level of its own, up to where the next one begins.
+    const next = seg.light?.[0] ?? seg.common?.[0];
+    if (!reported && wording !== 'sugar' && !row.says && !row.label && threshold != null && next != null && threshold < next) {
+      seg.threshold = [threshold, next];
     }
     const lo = row.domain?.[0] ?? Math.max(0, (seg.light?.[0] ?? 0) * 0.8);
     const hi = seg.extreme?.[1] ?? row.domain?.[1] ?? seg.heavy?.[1] ?? (seg.strong?.[1] ?? 1) * 1.3;
     const start = threshold ?? seg.light?.[0] ?? lo;
     const initial =
-      row.commonEstimate ?? (seg.common ? (seg.common[0] + seg.common[1]) / 2 : (lo + hi) / 2);
+      row.commonEstimate ?? (seg.common ? (seg.common[0] + seg.common[1]) / 2 : seg.light?.[0] ?? (lo + hi) / 2);
     // Stepped by the dose itself, not only by how long the ruler is: about
     // a sixtieth of the least common dose, so a common dose of 70 mg moves
     // by 1 mg and one of 200 mg by 2. Never finer than the source writes
@@ -172,13 +180,15 @@ export function DoseRuler({
     onPick?.(value);
   }, [value, onPick]);
 
-  const inSegment = (band: Exclude<Band, 'below'>, value: number) => {
+  const inSegment = (band: Level, value: number) => {
     const range = seg[band];
     return range && value >= range[0] &&
       (!reported || value <= range[1] || (band === 'heavy' && row.heavy?.endsWith('+') === true));
   };
 
   const bandOf = (v: number): Band => {
+    const outside = reported ? null : outsideLevels(row, v);
+    if (outside) return outside;
     if (v < start) return 'below';
     for (let i = ORDER.length - 1; i >= 0; i--) {
       if (inSegment(ORDER[i], v)) return ORDER[i];
@@ -186,19 +196,23 @@ export function DoseRuler({
     return 'light';
   };
   const band = bandOf(value);
-  const inReportedBand = !reported || (band !== 'below' && !!inSegment(band, value));
-  const bandLabel = inReportedBand ? name(band) : tr('Outside reported bands');
+  const inReportedBand = !reported || (band in seg && !!inSegment(band as Level, value));
+  // A label's doses have no levels: only below it, within it, or above it.
+  const place = labelPlace(row, value);
+  const bandLabel = row.label ? (place ? tr(LABEL_PLACES[place]) : undefined) : inReportedBand ? name(band) : tr('Outside reported bands');
   // The most the medicine's label gives (scripts/lib/prescribed.mjs): one
   // dose is held against the most at one time, or else the most in a day.
   const rx = reported ? undefined : row.prescribed;
   const most = rx ? rx.single ?? rx.daily : undefined;
   const above = (v: number) => most != null && v > most;
+  const muted = 'text-[var(--text-muted)]';
+  const on = 'text-[var(--text)]';
   const amount = (n: number) => `${fmt(n)} ${row.unit}`;
   // Chinese sentences follow one another with no space between.
   const gap = isZh() ? '' : ' ';
-  const tone = TIER_TONE[band];
+  const tone = row.label ? on : TIER_TONE[band];
   // Each level's run of ticks in its own colour.
-  const zones = ORDER.flatMap((b) => (seg[b] ? [{ from: seg[b]![0], color: `var(--tier-${b})` }] : []));
+  const zones = [...ORDER.flatMap((b) => (seg[b] ? [{ from: seg[b]![0], color: `var(--tier-${b})` }] : [])), ...levelsEnd(row)];
 
   // The slider runs along the same log scale the rail is drawn on.
   const [llo, lhi] = [Math.log10(domain[0]), Math.log10(domain[1])];
@@ -214,7 +228,7 @@ export function DoseRuler({
     return valueAt(Math.min(1, Math.max(0, (clientX - r.left - 1) / Math.max(1, r.width - 2))));
   };
 
-  const rangeText = (b: Exclude<Band, 'below'>) =>
+  const rangeText = (b: Level) =>
     extreme != null && b === 'heavy'
       ? `${fmt(seg.heavy![0])}–${fmt(extreme)} ${row.unit}`
       : b === 'extreme'
@@ -223,9 +237,6 @@ export function DoseRuler({
         ? seg.threshold ? `${fmt(seg.threshold[0])}–${fmt(seg.threshold[1])} ${row.unit}` : undefined
         : ({ light: row.light, common: row.common, strong: row.strong, heavy: row.heavy })[b];
   const common = seg.common ? { low: seg.common[0], high: seg.common[1] } : { low: start, high: start };
-
-  const muted = 'text-[var(--text-muted)]';
-  const on = 'text-[var(--text)]';
 
   return (
     <div>
@@ -287,7 +298,7 @@ export function DoseRuler({
           press.current = null;
         }}
       >
-        <LevelRail value={value} band={common} domain={domain} label={bandLabel} tone={inReportedBand ? tone : muted} zones={reported ? undefined : zones} breakFrom={extreme ?? undefined} />
+        <LevelRail value={value} band={common} domain={domain} label={bandLabel} tone={inReportedBand ? tone : muted} zones={reported || row.label ? undefined : zones} breakFrom={extreme ?? undefined} />
         <input
           type="range"
           className="sr-only"
@@ -296,7 +307,7 @@ export function DoseRuler({
           step={1}
           value={Math.round(at(value) * 1000)}
           aria-label={tr('Amount in {0}', { 0: row.unit })}
-          aria-valuetext={`${fmt(value)} ${row.unit}, ${bandLabel}${above(value) ? `, ${tr(rx!.otc ? 'Above the label’s dose.' : 'Above the prescribed dose.')}` : ''}`}
+          aria-valuetext={`${fmt(value)} ${row.unit}${bandLabel ? `, ${bandLabel}` : ''}${above(value) ? `, ${tr(rx!.otc ? 'Above the label’s dose.' : 'Above the prescribed dose.')}` : ''}`}
           onChange={(e) => setValue(valueAt(parseFloat(e.target.value) / 1000))}
         />
       </div>
@@ -304,14 +315,14 @@ export function DoseRuler({
       {/* What the level means. Every level's words lie in the one grid cell,
           only the current one seen, so the block is as tall as its longest
           and the list under it stays where it is while the amount moves. */}
-      {!reported && (
+      {!reported && !row.label && (
         <div className="mt-3 grid text-sm">
-          {(['below', ...ORDER] as Band[]).map((b) => {
-            if (b !== 'below' && !seg[b]) return null;
+          {(['below', 'under', ...ORDER, 'over'] as Band[]).map((b) => {
+            if (b === 'under' ? !!seg.light : b === 'over' ? !lastLevel(row) : b !== 'below' && !seg[b]) return null;
             const shown = b === band;
             // Said first, in the text's own colour: "Common" isn't "what's
             // prescribed". Not at Extreme: what is said there is all there is to say.
-            const over = b !== 'extreme' && (shown ? above(value) : most != null && b !== 'below' && seg[b]![1] > most);
+            const over = b !== 'extreme' && (shown ? above(value) : most != null && (b === 'over' || (b in seg && seg[b as Level]![1] > most)));
             return (
               <p
                 key={b}
@@ -321,15 +332,36 @@ export function DoseRuler({
                 {over && (
                   <span className={`block ${on}`}>{tr(rx!.otc ? 'Above the label’s dose.' : 'Above the prescribed dose.')}</span>
                 )}
-                {b !== 'extreme' && b !== 'threshold' && row.says?.[b] ? dataText(row.says[b]!) : tr(b !== 'extreme' && b !== 'threshold' && wording === 'sugar' ? SUGAR_SAYS[b] : BANDS[b].says)}
+                {b === 'over' ? tr('The source gives no level above {0}. That doesn’t mean a larger amount is safe.', { 0: name(lastLevel(row) ?? 'common') }) : b === 'under' || b === 'extreme' || b === 'threshold' ? tr(BANDS[b].says) : row.says?.[b] ? dataText(row.says[b]!) : tr(wording === 'sugar' ? SUGAR_SAYS[b] : BANDS[b].says)}
               </p>
             );
           })}
         </div>
       )}
 
+      {/* The label's doses in its own terms, each a press away on the rail. */}
+      {row.label && (
+        <div className="mt-3">
+          {row.label.uses.map((u) => (
+            <button
+              type="button"
+              key={u.name}
+              onClick={() => setValue((u.dose[0] + u.dose[1]) / 2)}
+              className="tap-target block w-full py-1.5 text-start"
+            >
+              <span className={`block text-sm ${on}`}>{dataText(u.name)}</span>
+              <span className={`block text-sm ${muted}`}>{dataText(u.says)}</span>
+            </button>
+          ))}
+          <div className={`py-1.5 text-sm ${muted}`}>
+            {row.label.note && <p>{dataText(row.label.note)}</p>}
+            <Cite className="!mt-1.5" items={row.label.sources.map((s) => ({ name: dataText(s.name), url: s.url }))} />
+          </div>
+        </div>
+      )}
+
       <div className="mt-2">
-        {ORDER.map((b) => {
+        {!row.label && ORDER.map((b) => {
           const s = seg[b];
           const text = rangeText(b);
           if (!s || !text) return null;
@@ -392,7 +424,9 @@ export function DoseRuler({
         {!reported && RECREATIONAL.test(row.source ?? '') && (
           <div className={`py-1.5 text-xs ${muted}`}>
             <p>
-              {tr('These levels are from {0}: amounts taken recreationally.', { 0: row.source ?? '' })}
+              {/* A row that words its own levels isn't one taken for a high (naloxone by mouth). */}
+              {row.says ? tr('These levels are from {0}.', { 0: row.source ?? '' }) : tr('These levels are from {0}: amounts taken recreationally.', { 0: row.source ?? '' })}
+              {row.filled && gap + tr('{0} has no amount for {1}, so Oyama works it out from the levels it does give.', { 0: row.source ?? '', 1: phraseList(row.filled.map(name), 'and') })}
               {extreme != null && gap + tr('Extreme is a level Oyama adds for harm reduction. The source has none: here it begins at twice where Heavy does.')}
               {rx && (
                 <>

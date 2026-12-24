@@ -15,6 +15,8 @@ import { CAFFEINE_TOLERANCE, TOLERANCE_WARNINGS } from './lib/caffeine-tolerance
 import { GABAPENTIN_LABEL_WARNINGS } from './lib/gabapentin-label.mjs';
 import { READER_WARNINGS } from './lib/reader-warnings.mjs';
 import { withExtendedRelease } from './lib/extended-release.mjs';
+import { asSourced } from './lib/dose-levels.mjs';
+import { withLabelDoses } from './lib/label-doses.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -454,6 +456,18 @@ function inferForm(id, name, category, roas, pwChem = []) {
   return 'capsule';
 }
 
+/** Slips in what PsychonautWiki's API gives, by substance and route. Its
+ *  tizanidine is in μg with a threshold of 25, where the page itself has mg
+ *  and 0.25, as the drug's label does (tablets of 2 and 4 mg). */
+const PW_DOSE_SLIPS = {
+  'tizanidine|oral': { units: 'mg', threshold: 0.25 },
+};
+
+function mendedRoa(id, roa) {
+  const fix = PW_DOSE_SLIPS[`${id}|${roa.name?.toLowerCase()}`];
+  return fix && roa.dose ? { ...roa, dose: { ...roa.dose, ...fix } } : roa;
+}
+
 function buildDoseRowFromPW(roa) {
   const d = roa.dose;
   if (!d || !d.units) return null;
@@ -482,7 +496,10 @@ function buildDoseRowFromPW(roa) {
         : `Bioavailability ${formatNum(bio.min)}–${formatNum(bio.max)}%`
       : 'PsychonautWiki ladder';
 
-  return {
+  const given = new Set(['light', 'common', 'strong'].filter((k) => d[k]?.min != null || d[k]?.max != null));
+  if (d.heavy != null) given.add('heavy');
+
+  return asSourced({
     roa: capitalizeRoa(roa.name),
     bioavailability,
     source: 'PsychonautWiki',
@@ -501,7 +518,7 @@ function buildDoseRowFromPW(roa) {
       strong: [Number(formatNum(strongMin)), Number(formatNum(strongMax))],
       heavy: [Number(formatNum(heavyMin)), Number(formatNum(domainMax * 0.96))],
     },
-  };
+  }, given);
 }
 
 function buildDoseRowsFromTripSit(formattedDose) {
@@ -529,7 +546,9 @@ function buildDoseRowsFromTripSit(formattedDose) {
     const domainMax = Math.max(heavyLo * 1.35, hi * 2.2);
     const commonEst = Number(((lo + hi) / 2).toFixed(lo < 5 ? 2 : 0));
 
-    rows.push({
+    const given = new Set(Object.entries({ light: lightP, common: commonP, strong: strongP, heavy: heavyP }).filter(([, p]) => p).map(([k]) => k));
+
+    rows.push(asSourced({
       roa: capitalizeRoa(roaRaw),
       bioavailability: 'TripSit reference',
       source: 'TripSit',
@@ -548,7 +567,7 @@ function buildDoseRowsFromTripSit(formattedDose) {
         strong: [Number(formatNum(strongLo)), Number(formatNum(strongHi))],
         heavy: [Number(formatNum(heavyLo)), Number(formatNum(domainMax * 0.96))],
       },
-    });
+    }, given));
   }
   return rows;
 }
@@ -1630,7 +1649,7 @@ async function main() {
     }
     if (pw) matchedPwKeys.add(normKey(pw.name));
 
-    const pwDoseRows = (pw?.roas || []).map(buildDoseRowFromPW).filter(Boolean);
+    const pwDoseRows = (pw?.roas || []).map((roa) => buildDoseRowFromPW(mendedRoa(id, roa))).filter(Boolean);
     const tsDoseRows = buildDoseRowsFromTripSit(ts.formatted_dose);
 
     // Combine doseRows without duplicating same ROA + source
@@ -1855,7 +1874,7 @@ async function main() {
 
     const preferSub = /lsd|-lad|nbome|nboh/i.test(`${id} ${pw.name}`);
     const doseRows = (pw.roas || [])
-      .map(buildDoseRowFromPW)
+      .map((roa) => buildDoseRowFromPW(mendedRoa(id, roa)))
       .filter(Boolean)
       .sort((a, b) => roaPriority(a.roa, preferSub) - roaPriority(b.roa, preferSub));
     const durationRows = buildDurationRowsFromPW(pw.roas || []).sort(
@@ -2014,7 +2033,8 @@ async function main() {
   const indexEntries = [];
 
   for (const entry of allEntries) {
-    const { _richness, ...clean } = entry;
+    // Six medicines have their label's doses (scripts/lib/label-doses.mjs).
+    const { _richness, ...clean } = withLabelDoses(entry);
     await fs.writeFile(
       path.join(SUB_DIR, `${clean.id}.json`),
       JSON.stringify(clean),
@@ -2031,7 +2051,7 @@ async function main() {
       form: clean.form,
       status: clean.status,
       chemicalClass: clean.chemicalClass || '',
-      primaryBand: primaryDose
+      primaryBand: primaryDose?.band
         ? {
             low: primaryDose.band.low,
             high: primaryDose.band.high,

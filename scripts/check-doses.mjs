@@ -23,7 +23,6 @@ const DIR = path.join(ROOT, 'public/data/substances');
 /** Slips in the source text, by substance and route. */
 const CORRECT = {
     'hxe|Insufflated': { light: '20–40 mg' },
-    'aspirin|Oral': { strong: '650 mg–1.6 g', heavy: '1.6 g+' },
     'butyrfentanyl|Oral': { heavy: '3 mg+' },
     'centrophenoxine|Oral': { heavy: '1000 mg+' },
     '25b-nboh|Sublingual': { heavy: '1 mg+' },
@@ -81,6 +80,8 @@ function redraw(r) {
         strong: [round(strongMin), round(strongMax)],
         heavy: [round(heavyMin), round(domainMax * 0.96)],
     };
+    // A level the row has no words for isn't its source's (scripts/lib/dose-levels.mjs).
+    for (const k of Object.keys(r.segments)) if (!r[k]) delete r.segments[k];
     r.domain = [round(domainMin), round(domainMax)];
     r.band = { low: round(lo), high: round(hi) };
     r.commonEstimate = round((lo + hi) / 2);
