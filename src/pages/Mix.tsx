@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadCombos, loadDetail, search, type ComboMatrix, type Detail, type IndexEntry, nameOf } from '../lib/data';
-import { RANK, VERDICT, checkPair, worst, type PairResult } from '../lib/mix';
+import { RANK, VERDICT, checkPair, sameDrug, worst, type PairResult } from '../lib/mix';
 import { go, useOpenedFromLink } from '../lib/router';
 import { Link } from '../components/Link';
 import { Molecule } from '../components/Molecule';
@@ -98,13 +98,13 @@ export function Mix({ ids, index, byId }: { ids: string[]; index: IndexEntry[] |
                 ? []
                 : medicinesOf(person)
                       .map(m => byId.get(m.id))
-                      .filter((e): e is IndexEntry => !!e && !ids.includes(e.id)),
-        [person, byId, ids, medicinesOn],
+                      .filter((e): e is IndexEntry => !!e && !chosen.some(c => sameDrug(c, e))),
+        [person, byId, chosen, medicinesOn],
     );
 
     // What's still working from the journal, offered at the top to add.
     const working = useStillActive(byId, details);
-    const activeOff = working.ids.filter(id => !ids.includes(id)).map(id => byId.get(id)!);
+    const activeOff = working.ids.map(id => byId.get(id)!).filter(e => !chosen.some(c => sameDrug(c, e)));
     // With nothing chosen, the common checks show their answer, so their
     // substances are read too.
     const exampleIds = chosen.length ? [] : EXAMPLES.flat();
@@ -371,7 +371,7 @@ export function Mix({ ids, index, byId }: { ids: string[]; index: IndexEntry[] |
                                                 {tr('No source covers this pair, so AI worked this out from what each one does in the body. It may be wrong: ask a pharmacist before relying on it.')}
                                             </AiCite>
                                         )}
-                                        {!p.unchecked && p.source !== 'AI' && sourceLine(p.source)}
+                                        {!p.unchecked && p.source !== 'AI' && !sameDrug(p.a, p.b) && sourceLine(p.source)}
                                         {/* And why, at length: the mechanism, what it looks
                                             like, what makes it worse and what to watch for.
                                             Open from the start where there's one pair to read. */}

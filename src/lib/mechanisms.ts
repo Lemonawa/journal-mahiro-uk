@@ -528,6 +528,8 @@ const MATCH: { id: string; when: (x: Set<Trait>, y: Set<Trait>) => boolean }[] =
         (x.has(p) && qs.some(q => y.has(q))) || (y.has(p) && qs.some(q => x.has(q)));
     const foggy = (t: Set<Trait>) => t.has('sedating') || t.has('dizzy') || t.has('lowbp') || t.has('anticholinergic');
     return [
+        // Lithium under two names is too much lithium, before anything else.
+        { id: 'lithium-levels', when: both('lithium') },
         // The pairs that kill quickest, and the ones a label forbids outright.
         { id: 'vasodilator', when: (x, y) => pair('nitrate', 'pde5')(x, y) || pair('alpha1', 'pde5')(x, y) },
         { id: 'maoi-pressor', when: either('maoi', ['stimulant', 'dopamine', 'adrenergic']) },

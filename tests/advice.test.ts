@@ -18,6 +18,7 @@ import {
     runs,
     sessionEnd,
     sessionOver,
+    takenAs,
     stopKind,
 } from '../src/lib/advice';
 import { whereEach, whereLine, whereNote, whereSummary } from '../src/components/SessionChart';
@@ -29,7 +30,7 @@ import { courseForDose, latestOf, parseSpan } from '../src/lib/time';
 import { snapshot } from '../src/lib/watch';
 import { takenDaily, wordingOf } from '../src/lib/wording';
 import { stacks } from '../src/lib/curve';
-import { chartDoses } from '../src/pages/Journal';
+import { chartDoses, pairsOf } from '../src/pages/Journal';
 import { splitNow } from '../src/pages/Now';
 
 const HOUR = 3600_000;
@@ -66,6 +67,15 @@ test('a drug is reckoned with for five half-lives, a day at least, and a labelâ€
     assert.equal(lingerHours('fluoxetine', detail('fluoxetine')), 35 * 24);
     assert.equal(lingerHours('phenelzine', detail('phenelzine')), 14 * 24);
     assert.equal(lingerHours('sertraline', detail('sertraline')), 26 * 5);
+    assert.equal(lingerHours('mianserin', detail('mianserin')), 61 * 5);
+    assert.equal(lingerHours('lithium', detail('lithium')), 24 * 5);
+    assert.equal(lingerHours('lithium-carbonate', detail('lithium-carbonate')), 24 * 5);
+    assert.equal(lingerHours('n-methylephedrin', detail('n-methylephedrin')), 6 * 5);
+    // An unparseable body half-life falls through to durationRows[].halfLife.
+    assert.equal(
+        lingerHours('x', { ...detail('lithium-carbonate'), pharmacology: { text: '', body: [{ what: 'halfLife', says: 'unknown' }] } }),
+        24 * 5,
+    );
     assert.equal(lingerHours('pregabalin', detail('pregabalin')), 35);
     assert.equal(lingerHours('nothing-known'), 24);
     // Never past three weeks on a half-life alone.
@@ -85,11 +95,19 @@ test('the mianserin and MAOI waiting period applies in either direction and only
 
 test('what was logged days ago and is still at work is found; what has left is not', () => {
     const now = Date.UTC(2026, 10, 27, 20);
-    const details = { fluoxetine: detail('fluoxetine'), pregabalin: detail('pregabalin'), sertraline: detail('sertraline') };
-    const list = [dose('fluoxetine', now - 20 * DAY), dose('fluoxetine', now - 30 * DAY), dose('pregabalin', now - 3 * DAY), dose('sertraline', now - 4 * DAY), dose('sertraline', now - 2 * HOUR)];
+    const details = { fluoxetine: detail('fluoxetine'), pregabalin: detail('pregabalin'), sertraline: detail('sertraline'), 'lithium-carbonate': detail('lithium-carbonate') };
+    const list = [
+        dose('fluoxetine', now - 20 * DAY),
+        dose('fluoxetine', now - 30 * DAY),
+        dose('pregabalin', now - 3 * DAY),
+        dose('sertraline', now - 4 * DAY),
+        dose('sertraline', now - 2 * HOUR),
+        dose('lithium-carbonate', now - 3 * DAY),
+    ];
     const still = lingering(list, details, now);
-    assert.deepEqual(still.map(i => i.substance).sort(), ['fluoxetine', 'sertraline']);
+    assert.deepEqual(still.map(i => i.substance).sort(), ['fluoxetine', 'lithium-carbonate', 'sertraline']);
     assert.equal(still.find(i => i.substance === 'fluoxetine')!.time, now - 20 * DAY);
+    assert.equal(lingering([dose('lithium-carbonate', now - 5 * DAY)], details, now).length, 0);
 });
 
 test('last time is the last night with something written, never tonight', () => {
@@ -170,6 +188,40 @@ test('a session is over once everything in it has ended, with no hour after', ()
     assert.equal(sessionOver(s, details, end - 60_000), false);
     assert.equal(sessionOver(s, details, end), true);
     assert.equal(sessionOver(s, details, end + 10 * 60_000), true);
+
+    // Lithium carbonate carries an exact oral 24 h half-life course, caps sessionEnd at 12 h,
+    // and reads as still in the body rather than over or missing duration data.
+    const liDose = dose('lithium-carbonate', t0);
+    const liDetail = detail('lithium-carbonate');
+    const liCourse = courseForDose(liDetail.durationRows, liDose);
+    assert.ok(liCourse?.exact && liCourse.course.fromHalfLife);
+    const liSession = sessionsOf([liDose])[0];
+    const liDetails = { 'lithium-carbonate': liDetail };
+    assert.equal(sessionEnd(liSession, liDetails), t0 + 12 * HOUR);
+    const liChart = chartDoses(liSession, liDetails, () => '');
+    assert.equal(whereSummary(liChart, t0 + 30 * 60_000), '1 probably still in the body');
+    // Lithium and lithium carbonate together are the same drug twice, said once.
+    const both = sessionsOf([liDose, dose('lithium', t0 + 60_000)])[0];
+    assert.deepEqual(pairsOf(both, byId, { ...liDetails, lithium: detail('lithium') }).map(p => p.verdict), ['Unsafe']);
+});
+
+test('the same drug logged under its other name in the last day is found, either way round', () => {
+    const t = Date.UTC(2026, 11, 25, 20);
+    const li = byId.get('lithium')!;
+    const carb = byId.get('lithium-carbonate')!;
+    const list = [
+        dose('lithium', t - 9 * HOUR, { id: 'a' }),
+        dose('lithium', t - 2 * HOUR, { id: 'b' }),
+        dose('lithium', t + HOUR / 2, { id: 'later' }),
+        dose('caffeine', t - HOUR, { id: 'c' }),
+        dose('lithium-carbonate', t - 3 * HOUR, { id: 'd' }),
+    ];
+    assert.equal(takenAs(list, carb, byId, t)?.id, 'b');
+    assert.equal(takenAs(list, li, byId, t)?.id, 'd');
+    assert.equal(takenAs(list, byId.get('caffeine')!, byId, t), undefined);
+    // The same entry again is the redose warning's, and a day on it's the next dose.
+    assert.equal(takenAs([dose('lithium-carbonate', t - HOUR)], carb, byId, t), undefined);
+    assert.equal(takenAs([dose('lithium', t - 25 * HOUR)], carb, byId, t), undefined);
 });
 
 test('a session is over at the minute the lines in it say so, for everything timed', () => {

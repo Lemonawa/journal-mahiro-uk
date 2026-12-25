@@ -113,6 +113,7 @@ export function namesFor(e: IndexEntry): Set<string> {
   if (id === 'mxe' || id === 'methoxetamine') ['mxe', 'methoxetamine'].forEach(add);
   if (id === 'amt') ['amt', 'αmt'].forEach(add);
   if (id === 'nitrous' || id === 'nitrous-oxide') add('nitrous');
+  if (id === 'lithium-carbonate') add('lithium');
   if (id.includes('mushroom') || id === 'psilocybin' || id === 'psilocin') add('mushrooms');
   if (id === 'diphenhydramine') add('dph');
   // The antidepressants PsychonautWiki and TripSit list by name come with
@@ -508,8 +509,15 @@ const RULES: { when: (x: Set<Trait>, y: Set<Trait>) => boolean; verdict: ComboSt
   },
 ];
 
+/** Two catalogue entries for the same active drug (lithium and its carbonate
+ *  salt). Not a mix: taking both is taking more of the one. */
+export const sameDrug = (a: IndexEntry, b: IndexEntry) =>
+  a.id === b.id ||
+  (a.id === 'lithium' && b.id === 'lithium-carbonate') ||
+  (a.id === 'lithium-carbonate' && b.id === 'lithium');
+
 export function inferred(a: IndexEntry, b: IndexEntry): PairResult | null {
-  if (a.id === b.id) return null;
+  if (sameDrug(a, b)) return null;
   const x = traitsOf(a);
   const y = traitsOf(b);
   const rule = RULES.find((r) => r.when(x, y));
@@ -523,6 +531,10 @@ export function checkPair(
   detailB: Detail | undefined,
   matrix: ComboMatrix | undefined
 ): PairResult {
+  if (a.id === b.id) return { a, b, verdict: 'Unknown' };
+  // As serious as anything else that raises lithium (RULES).
+  if (sameDrug(a, b))
+    return { a, b, verdict: 'Unsafe', note: tr('These are the same drug. Taken together the doses add up, and lithium can build up to a poisonous level.') };
   const found: PairResult[] = [];
   const keysA = namesFor(a);
   const keysB = namesFor(b);
@@ -530,8 +542,13 @@ export function checkPair(
   if (maoiPair) (a.id === 'mianserin' ? keysB : keysA).add('maois');
 
   const scan = (d: Detail | undefined, other: Set<string>) => {
+    const selfKey = d ? squash(d.id) : '';
     for (const c of d?.combinations ?? []) {
-      if (other.has(squash(c.substance)))
+      const target = squash(c.substance);
+      // Ignore stray self-entries in upstream lists (TripSit's lithium row
+      // carries a misplaced MXE warning under "Lithium").
+      if (selfKey && target === selfKey) continue;
+      if (other.has(target))
         found.push({
           a,
           b,
@@ -664,7 +681,7 @@ export function mixRows(
     const fam = family(k);
     const real = fam ? undefined : byId.get(CHART_ID[k] ?? k);
     const other = fam ?? real;
-    if (!other || other.id === self.id || other.learn) continue;
+    if (!other || sameDrug(self, other) || other.learn) continue;
     const r = checkPair(self, other, detail, undefined, matrix);
     put(other.id, { entry: real, name: other.name, verdict: r.verdict, source: r.source }, [
       k,
@@ -675,7 +692,7 @@ export function mixRows(
   }
   for (const c of detail.combinations) {
     const other = resolve(c.substance);
-    if (other?.id === self.id) continue;
+    if (other && sameDrug(self, other)) continue;
     const source: Source | undefined = c.ai ? 'AI' : (c.from as Source | undefined);
     const at = named.get(squash(c.substance)) ?? (other && named.get(squash(other.id)));
     if (at) {

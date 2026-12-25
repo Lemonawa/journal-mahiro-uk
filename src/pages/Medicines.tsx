@@ -12,7 +12,7 @@ import { useAccount } from '../lib/account';
 import { isCareSearch } from '../lib/care';
 import { loadCombos, nameOf, search, type ComboMatrix, type IndexEntry } from '../lib/data';
 import { tr } from '../lib/i18n';
-import { RANK, VERDICT, checkPair, type PairResult } from '../lib/mix';
+import { RANK, VERDICT, checkPair, sameDrug, type PairResult } from '../lib/mix';
 import { medicinesOf, usePerson } from '../lib/person';
 import { useDetails, useIndex } from '../lib/useIndex';
 import { useFeature } from '../lib/features';
@@ -37,7 +37,7 @@ export function useMedicinePairs(entries: IndexEntry[], against?: IndexEntry) {
     const details = useDetails(ids);
     return useMemo(() => {
         const out: PairResult[] = [];
-        if (against) for (const e of entries) e.id !== against.id && out.push(checkPair(against, e, details[against.id], details[e.id], matrix));
+        if (against) for (const e of entries) !sameDrug(e, against) && out.push(checkPair(against, e, details[against.id], details[e.id], matrix));
         else
             for (let i = 0; i < entries.length; i++)
                 for (let j = i + 1; j < entries.length; j++) out.push(checkPair(entries[i], entries[j], details[entries[i].id], details[entries[j].id], matrix));
@@ -161,7 +161,7 @@ export function WithMedicines({ entry, byId }: { entry: IndexEntry; byId: Map<st
         () =>
             medicinesOf(person)
                 .map(m => byId.get(m.id))
-                .filter((e): e is IndexEntry => !!e && e.id !== entry.id),
+                .filter((e): e is IndexEntry => !!e && !sameDrug(e, entry)),
         [person, byId, entry.id],
     );
     const pairs = useMedicinePairs(entries, entry);

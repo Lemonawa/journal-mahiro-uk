@@ -3,7 +3,7 @@ import { LABEL_PLACES, TIER_TONE, extremeFrom, labelPlace, outsideLevels, railOf
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadCombos, loadDetail, search, type ComboMatrix, type Detail, type DoseRow, type IndexEntry, convertAmount, doseText as amountText, fmtAmount, fmtDose, isPerKg, nameOf, unitText } from '../lib/data';
 import { SESSION_GAP, STOMACHS, namesOf, sessionsOf, useJournal, type Ingestion, type Prefill, type Stomach } from '../lib/journal';
-import { RANK, VERDICT, checkPair, type PairResult } from '../lib/mix';
+import { RANK, VERDICT, checkPair, sameDrug, type PairResult } from '../lib/mix';
 import { STOMACH_DELAY, clockBy, courseForDose, formatMinutes, latestOf } from '../lib/time';
 import { takenDaily, wordingOf } from '../lib/wording';
 import { useDetail } from '../lib/useIndex';
@@ -25,7 +25,7 @@ import { dateLocale, phraseList, tr } from '../lib/i18n';
 import { RouteName } from './RouteName';
 import { ClockDial } from './ClockDial';
 import { headerAction, headerActionAccent } from './PageHeader';
-import { LINGER_DAYS, PARACETAMOL, PARACETAMOL_DAY_MG, PARACETAMOL_SOURCE, lastNightOf, lastTaken, lastTime, lingering, nightTotal, paracetamolMg, sessionEnd } from '../lib/advice';
+import { LINGER_DAYS, PARACETAMOL, PARACETAMOL_DAY_MG, PARACETAMOL_SOURCE, lastNightOf, lastTaken, lastTime, lingering, nightTotal, paracetamolMg, sessionEnd, takenAs } from '../lib/advice';
 import { medicinesOf, productsOf, usePerson } from '../lib/person';
 import { knownWhat, searchKnownProducts } from '../lib/products';
 import { LastTimeNote, gramsText } from './JournalNotes';
@@ -384,12 +384,33 @@ export function IngestionForm({
             };
             out.push({ key: 'redose', tone: 'warning', text: say() });
         }
+        // The same drug under its other name: a dose from the last day, or one
+        // taken every day. Not a mix, but the doses add up all the same.
+        const twin = takenAs(recent, entry, byId, time);
+        const twinMed = meds.map(m => byId.get(m.id)!).find(e => e.id !== entry.id && sameDrug(e, entry));
+        if (twin)
+            out.push({
+                key: 'same-drug',
+                tone: 'danger',
+                text: tr('You took {0}{1} {2} ago, and it’s the same drug as {3}. The doses add up, and lithium can build up to a poisonous level.', {
+                    0: nameOf(byId.get(twin.substance)!),
+                    1: twin.dose != null ? ` (${amountText(twin)})` : '',
+                    2: formatMinutes(Math.max(1, Math.round((time - twin.time) / 60000))),
+                    3: nameOf(entry),
+                }),
+            });
+        else if (twinMed)
+            out.push({
+                key: 'same-drug',
+                tone: 'danger',
+                text: tr('You take {0} every day, and it’s the same drug as {1}. If this is on top of it, the doses add up, and lithium can build up to a poisonous level.', { 0: nameOf(twinMed), 1: nameOf(entry) }),
+            });
         // Anything else from the last day it mixes badly with.
         const seen = new Set<string>();
         const pairs: PairResult[] = [];
         for (const i of recent) {
             const other = byId.get(i.substance);
-            if (!other || other.id === entry.id || seen.has(other.id)) continue;
+            if (!other || sameDrug(other, entry) || seen.has(other.id)) continue;
             seen.add(other.id);
             pairs.push(checkPair(entry, other, detail ?? undefined, others[other.id], matrix));
         }
@@ -413,13 +434,13 @@ export function IngestionForm({
         const further: { p: PairResult; ago?: number }[] = [];
         for (const m of meds) {
             const other = byId.get(m.id);
-            if (!other || other.id === entry.id || seen.has(other.id)) continue;
+            if (!other || sameDrug(other, entry) || seen.has(other.id)) continue;
             seen.add(other.id);
             further.push({ p: checkPair(entry, other, detail ?? undefined, others[other.id], matrix) });
         }
         for (const i of still) {
             const other = byId.get(i.substance);
-            if (!other || other.id === entry.id || seen.has(other.id)) continue;
+            if (!other || sameDrug(other, entry) || seen.has(other.id)) continue;
             seen.add(other.id);
             further.push({ p: checkPair(entry, other, detail ?? undefined, others[other.id], matrix), ago: Math.round((time - i.time) / 60000) });
         }

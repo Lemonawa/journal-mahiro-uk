@@ -41,6 +41,19 @@
       },
       "why": "Infobox: \"Elimination half-life: 24 h, 36 h (elderly).\""
     },
+    "lithium-carbonate": {
+      "rows": [
+        {
+          "roa": "Oral",
+          "halfLife": "24 h"
+        }
+      ],
+      "source": {
+        "name": "Wikipedia",
+        "url": "https://en.wikipedia.org/wiki/Lithium_(medication)"
+      },
+      "why": "Lithium carbonate is taken orally and delivers the lithium ion (Li+); same elimination half-life as lithium. Infobox: \"Elimination half-life: 24 h, 36 h (elderly).\""
+    },
     "sam-e": {
       "rows": [
         {

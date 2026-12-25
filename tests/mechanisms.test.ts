@@ -37,6 +37,11 @@ const SAYS: [string, string, string][] = [
     ['dextromethorphan', 'mdma', 'serotonin'],
     ['lithium', 'lsd', 'lithium-psychedelic'],
     ['lithium', 'psilocybin', 'lithium-psychedelic'],
+    ['lithium-carbonate', 'lsd', 'lithium-psychedelic'],
+    ['lithium-carbonate', 'psilocybin', 'lithium-psychedelic'],
+    ['lithium-carbonate', 'coffee', 'lithium-levels'],
+    // Too much lithium, not two serotonergic drugs.
+    ['lithium-carbonate', 'lithium', 'lithium-levels'],
     ['tramadol', 'bupropion', 'seizure'],
     ['cocaine', 'amphetamine', 'cardio-stimulant'],
     ['caffeine', 'cocaine', 'cardio-stimulant'],

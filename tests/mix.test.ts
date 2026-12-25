@@ -2,7 +2,7 @@ import { data } from './setup';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { resolveName, type ComboMatrix, type Detail, type IndexEntry } from '../src/lib/data';
-import { RANK, checkPair, mixRows, worst, type Verdict } from '../src/lib/mix';
+import { RANK, checkPair, mixRows, sameDrug, worst, type Verdict } from '../src/lib/mix';
 
 /* The mix checker, against the catalogue as it is in the repository. A
    wrong answer here is the kind that hurts someone, so each pair below is
@@ -368,4 +368,60 @@ test('estradiol with an anti-androgen is MtF.wiki’s, whatever the route', () =
             assert.ok(r.note, `${e} with ${b} says why`);
         }
     }
+});
+
+test('lithium carbonate carries lithium’s interactions, and with lithium itself it’s the same drug twice', () => {
+    for (const [other, expected] of [
+        ['lsd', 'Dangerous'],
+        ['psilocybin', 'Dangerous'],
+        ['2c-b', 'Dangerous'],
+        ['mdma', 'Dangerous'],
+        ['tramadol', 'Dangerous'],
+        ['dextromethorphan', 'Dangerous'],
+        ['mxe', 'Dangerous'],
+        ['diphenhydramine', 'Caution'],
+        ['cocaine', 'Decrease'],
+        ['ketamine', 'Low risk'],
+        ['sertraline', 'Low risk'],
+        ['coffee', 'Caution'],
+        ['black-tea', 'Caution'],
+        ['monster-energy', 'Caution'],
+        ['ibuprofen', 'Unsafe'],
+        ['lisinopril', 'Unsafe'],
+        ['hydrochlorothiazide', 'Unsafe'],
+    ] as const) {
+        const ref = check('lithium', other);
+        assert.equal(ref.verdict, expected, `lithium + ${other}: expected ${expected}, got ${ref.verdict}`);
+        for (const [a, b] of [['lithium-carbonate', other], [other, 'lithium-carbonate']]) {
+            const r = check(a, b);
+            assert.equal(r.verdict, ref.verdict, `${a} + ${b}: verdict differs from lithium`);
+            assert.equal(r.note, ref.note, `${a} + ${b}: note differs from lithium`);
+            assert.ok(r.source, `${a} + ${b}: missing source`);
+        }
+    }
+    // Without detail pages (offline / while loading), matrix pairs still catch Dangerous interactions.
+    for (const other of ['lsd', 'psilocybin', 'mdma', 'tramadol', 'dextromethorphan']) {
+        assert.equal(check('lithium-carbonate', other, false).verdict, 'Dangerous', `lithium-carbonate + ${other} without details`);
+    }
+    // The same drug under two names: the doses add up, with details or without
+    // (and TripSit's stray MXE self-row on lithium never fires).
+    assert.equal(sameDrug(byId.get('lithium')!, byId.get('lithium-carbonate')!), true);
+    assert.equal(sameDrug(byId.get('lithium-carbonate')!, byId.get('lithium')!), true);
+    assert.equal(sameDrug(byId.get('lithium')!, byId.get('lsd')!), false);
+    for (const loaded of [true, false])
+        for (const [a, b] of [['lithium-carbonate', 'lithium'], ['lithium', 'lithium-carbonate']]) {
+            const r = check(a, b, loaded);
+            assert.equal(r.verdict, 'Unsafe');
+            assert.match(r.note ?? '', /same drug.*add up/);
+            assert.equal(r.source, undefined);
+        }
+    assert.equal(check('lithium', 'lithium').verdict, 'Unknown');
+    // Its page's Mixing table mirrors lithium's chart rows and omits lithium itself.
+    const page = mixOf('lithium-carbonate');
+    assert.equal(page.get('lsd')?.verdict, 'Dangerous');
+    assert.equal(page.get('mdma')?.verdict, 'Dangerous');
+    assert.equal(page.get('tramadol')?.verdict, 'Dangerous');
+    assert.equal(page.get('ketamine')?.verdict, 'Low risk');
+    assert.ok(!page.has('lithium'), 'lithium-carbonate Mixing page does not list lithium against itself');
+    assert.ok(!page.has('lithium-carbonate'), 'not itself');
 });
