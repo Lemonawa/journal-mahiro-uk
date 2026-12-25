@@ -2659,6 +2659,7 @@ const zh: Record<string, string> = {
     'The intro shows one large formula at a time: it comes apart into its atoms, and they travel to make the next. Switching the language answers at once.': '引导页一次只显示一个大的结构式：它拆成原子，原子再移动，拼成下一个。切换语言也会立刻反应',
     'Lists that change, such as search results, ease to their new height again, instead of jumping.': '会变动的列表（例如搜索结果）重新平滑过渡到新的高度，不再直接跳过去',
     'Now and Overview also show what’s still active from an earlier session, and check it for mixing with what’s been taken since.': '“现在”和“概览”也会显示之前的场次里还在作用的药，并检查它和后来服用的能不能混用',
+    'Scrolling the page with a finger that lands on a dose scale, or on the scale for how it feels, no longer changes it. When logging a dose, a tap on the scale no longer does either: slide sideways along it.': '滚动页面时手指碰到剂量刻度或感受的评分尺，不会再改掉数值。记录用量时，轻点刻度也不会改，要沿着刻度横向滑动',
 };
 
 export default zh;

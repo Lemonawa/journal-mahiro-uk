@@ -7,6 +7,7 @@ import { RANK, VERDICT, checkPair, type PairResult } from '../lib/mix';
 import { STOMACH_DELAY, clockBy, courseForDose, formatMinutes, latestOf } from '../lib/time';
 import { takenDaily, wordingOf } from '../lib/wording';
 import { useDetail } from '../lib/useIndex';
+import { useRailPress } from '../hooks/useRailPress';
 import LevelRail from './LevelRail';
 import { cnHidesDose } from '../lib/cnControlled';
 import { formatWeight, useWeight } from '../lib/store';
@@ -217,7 +218,6 @@ export function IngestionForm({
     const band = row && inRowUnit != null ? bandOf(row, inRowUnit) : null;
     const place = row && inRowUnit != null ? labelPlace(row, inRowUnit) : null;
     const rail = useMemo(() => (row?.segments ? railOf(row) : null), [row]);
-    const railPress = useRef<number | null>(null);
     const slideTo = (el: HTMLElement, clientX: number) => {
         if (!rail || !row) return;
         const r = el.getBoundingClientRect();
@@ -232,6 +232,19 @@ export function IngestionForm({
         setDoseText(String(purity && purityOk ? parseFloat(((pure * 100) / purity).toPrecision(4)) : pure));
         if (unit !== row.unit) setUnit(row.unit);
     };
+    const beforeSlide = useRef({ doseText, unit });
+    const railPress = useRailPress({
+        begin: () => {
+            beforeSlide.current = { doseText, unit };
+            (document.activeElement as HTMLElement | null)?.blur?.();
+        },
+        to: slideTo,
+        undo: () => {
+            setDoseText(beforeSlide.current.doseText);
+            setUnit(beforeSlide.current.unit);
+        },
+        tap: false,
+    });
 
     // ── what the journal already says ──
     const [matrix, setMatrix] = useState<ComboMatrix>();
@@ -704,30 +717,14 @@ export function IngestionForm({
                             ))}
                         </div>
                         {row?.segments && rail && inRowUnit != null && !cnHidesDose(entry?.id) && (
-                            /* The rail takes the finger, as the dose ruler's does: a
-                               press moves the amount there, a drag carries it, in
-                               the unit its doses are given in. Sideways only, so
-                               the form still scrolls under a vertical swipe. */
+                            /* Slid along, the rail carries the amount, in the unit its
+                               doses are given in. A finger's tap leaves it alone:
+                               the form is scrolled past here, and what was typed
+                               must not change under a thumb put down to scroll. */
                             <div
                                 className="mt-2 cursor-grab select-none active:cursor-grabbing"
                                 style={{ touchAction: 'pan-y' }}
-                                onPointerDown={e => {
-                                    if (e.button !== 0) return;
-                                    window.getSelection()?.removeAllRanges();
-                                    (document.activeElement as HTMLElement | null)?.blur?.();
-                                    try {
-                                        e.currentTarget.setPointerCapture(e.pointerId);
-                                    } catch {
-                                        /* a pointer the browser has already let go of */
-                                    }
-                                    railPress.current = e.pointerId;
-                                    slideTo(e.currentTarget, e.clientX);
-                                }}
-                                onPointerMove={e => {
-                                    if (railPress.current === e.pointerId) slideTo(e.currentTarget, e.clientX);
-                                }}
-                                onPointerUp={() => (railPress.current = null)}
-                                onPointerCancel={() => (railPress.current = null)}
+                                {...railPress}
                             >
                                 <LevelRail
                                     zones={row.label ? undefined : rail.zones}

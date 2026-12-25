@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { RATINGS, feelsOf, useFeels, type Feeling, type Session } from '../lib/journal';
 import { dateLocale, tr } from '../lib/i18n';
 import LevelRail from './LevelRail';
+import { useRailPress } from '../hooks/useRailPress';
 import { Plus } from './icons';
 
 /* How it felt along the way: a mark on Shulgin's scale, a few words, or
@@ -34,13 +35,29 @@ export function useSessionFeels(s: Session | undefined, sessions: Session[]): Fe
 const LEVELS = RATINGS.length;
 function MarkRail({ value, onChange }: { value: string | undefined; onChange: (r: string | undefined) => void }) {
     const at = value ? (RATINGS as readonly string[]).indexOf(value) : -1;
-    const press = useRef<{ id: number; from: number; moved: boolean } | null>(null);
+    const from = useRef(at);
+    const last = useRef(at);
     const levelAt = (el: HTMLElement, clientX: number) => {
         const r = el.getBoundingClientRect();
         const p = Math.min(1, Math.max(0, (clientX - r.left - 1) / Math.max(1, r.width - 2)));
         return Math.min(LEVELS - 1, Math.floor(p * LEVELS));
     };
     const set = (i: number) => onChange(RATINGS[Math.min(LEVELS - 1, Math.max(0, i))]);
+    const railPress = useRailPress({
+        begin: () => {
+            from.current = at;
+        },
+        to: (el, clientX) => {
+            last.current = levelAt(el, clientX);
+            set(last.current);
+        },
+        // Pressed where the mark already was, and let go there: off it comes.
+        end: slid => {
+            if (!slid && last.current === from.current) onChange(undefined);
+        },
+        undo: () => onChange(from.current < 0 ? undefined : RATINGS[from.current]),
+        tap: true,
+    });
     return (
         <div
             role="slider"
@@ -59,31 +76,7 @@ function MarkRail({ value, onChange }: { value: string | undefined; onChange: (r
                 else return;
                 e.preventDefault();
             }}
-            onPointerDown={e => {
-                if (e.button !== 0) return;
-                try {
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                } catch {
-                    /* a pointer the browser has already let go of */
-                }
-                const i = levelAt(e.currentTarget, e.clientX);
-                press.current = { id: e.pointerId, from: at, moved: i !== at };
-                set(i);
-            }}
-            onPointerMove={e => {
-                const p = press.current;
-                if (p?.id !== e.pointerId) return;
-                const i = levelAt(e.currentTarget, e.clientX);
-                if (i !== p.from) p.moved = true;
-                set(i);
-            }}
-            onPointerUp={e => {
-                const p = press.current;
-                press.current = null;
-                // Pressed where the mark already was, and let go there: off it comes.
-                if (p?.id === e.pointerId && !p.moved) onChange(undefined);
-            }}
-            onPointerCancel={() => (press.current = null)}
+            {...railPress}
         >
             <LevelRail
                 domain={[1, 10 ** LEVELS]}

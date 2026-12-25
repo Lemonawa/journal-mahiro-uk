@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DoseRow } from '../lib/data';
 import { Cite } from './Cite';
 import LevelRail from './LevelRail';
+import { useRailPress } from '../hooks/useRailPress';
 import { PixelNumber } from './PixelNumber';
 import { Odometer } from './Odometer';
 import Tick from './Tick';
@@ -164,7 +165,6 @@ export function DoseRuler({
   const [value, setValue] = useState(model.initial);
   // Every change rolls the number (Odometer), a drag included: the reels
   // chase the finger and settle with a bounce where it stops.
-  const press = useRef<number | null>(null);
   // Another route is another ladder: move to its common dose, and let the
   // reels and the tick travel there rather than jump.
   const first = useRef(true);
@@ -228,6 +228,16 @@ export function DoseRuler({
     return valueAt(Math.min(1, Math.max(0, (clientX - r.left - 1) / Math.max(1, r.width - 2))));
   };
 
+  const beforePress = useRef(value);
+  const railPress = useRailPress({
+    begin: () => {
+      beforePress.current = value;
+    },
+    to: (el, clientX) => setValue(valueAtX(el, clientX)),
+    undo: () => setValue(beforePress.current),
+    tap: true,
+  });
+
   const rangeText = (b: Level) =>
     extreme != null && b === 'heavy'
       ? `${fmt(seg.heavy![0])}–${fmt(extreme)} ${row.unit}`
@@ -267,36 +277,14 @@ export function DoseRuler({
             typeof a === 'string' ? <Roll className={`text-xs tabular-nums ${muted}`} text={a} /> : <span className={`text-xs tabular-nums ${muted}`}>{a}</span>)(aside(value))}
       </div>
 
-      {/* The rail itself takes the finger, anywhere along it: a press moves
-          the amount there, a drag carries it. Sideways only, so the page
-          still scrolls under a vertical swipe. The range input is for
-          keyboards and screen readers. */}
+      {/* The rail itself takes the finger, anywhere along it: a tap moves
+          the amount there, a drag carries it. Sideways only: a swipe that
+          scrolls the page past it leaves the amount as it was. The range
+          input is for keyboards and screen readers. */}
       <div
         className="relative mt-0.5 cursor-grab select-none rounded-[var(--radius-sm)] active:cursor-grabbing has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4 has-[:focus-visible]:outline-[var(--accent-ink)]"
         style={{ touchAction: 'pan-y' }}
-        onPointerDown={(e) => {
-          if (e.button !== 0) return;
-          // A press that began in a text field or on a line of prose may
-          // still be holding a selection; a drag here would stretch it.
-          window.getSelection()?.removeAllRanges();
-          try {
-            e.currentTarget.setPointerCapture(e.pointerId);
-          } catch {
-            /* a pointer the browser has already let go of */
-          }
-          press.current = e.pointerId;
-          setValue(valueAtX(e.currentTarget, e.clientX));
-        }}
-        onPointerMove={(e) => {
-          if (press.current !== e.pointerId) return;
-          setValue(valueAtX(e.currentTarget, e.clientX));
-        }}
-        onPointerUp={() => {
-          press.current = null;
-        }}
-        onPointerCancel={() => {
-          press.current = null;
-        }}
+        {...railPress}
       >
         <LevelRail value={value} band={common} domain={domain} label={bandLabel} tone={inReportedBand ? tone : muted} zones={reported || row.label ? undefined : zones} breakFrom={extreme ?? undefined} />
         <input
