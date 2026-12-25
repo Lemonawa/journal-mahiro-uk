@@ -4,6 +4,7 @@ import { usePixelCats, type CatStyle } from '../contexts/PixelCatContext';
 import { useChristmas, type ChristmasParts } from '../lib/season';
 import { setMarkStyle, useMarkStyle, type MarkStyle } from '../lib/session-mark';
 import { setCnDosesShown, useCnDosesShown } from '../lib/cnDoses';
+import { setSiteAddressShown, useSiteAddressShown } from '../lib/site-address';
 import { SessionMark } from '../components/SessionMark';
 import PixelCat from '../components/PixelCat';
 import { go, useOpenedFromLink, type SettingsSub } from '../lib/router';
@@ -154,6 +155,7 @@ export function Settings({ sub }: { sub?: SettingsSub }) {
     const { choice, setChoice } = useTheme();
     const markStyle = useMarkStyle();
     const cnDoses = useCnDosesShown();
+    const siteAddress = useSiteAddressShown();
     const { showCats, setShowCats, catStyle, setCatStyle } = usePixelCats();
     const christmas = useChristmas();
     const recent = useRecent();
@@ -271,6 +273,15 @@ export function Settings({ sub }: { sub?: SettingsSub }) {
                             })}
                         </div>
                     </div>
+                    {/* Only a phone has the line it goes on: a wide window has the sidebar. */}
+                    {!wide && (
+                        <SwitchRow
+                            label={tr('Site address')}
+                            desc={tr('Show the site’s address at the top of every page')}
+                            checked={siteAddress}
+                            onChange={setSiteAddressShown}
+                        />
+                    )}
                     <NavRow
                         label={tr('Body weight')}
                         value={weight.kg ? formatWeight(weight.kg, weight.unit) : tr('Not set')}

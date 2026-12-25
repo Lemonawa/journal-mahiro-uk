@@ -15,6 +15,10 @@ interface Day {
 
 const days = (): Day[] => [
     {
+        date: '2026-12-25',
+        lines: [tr('On a phone, the site’s address no longer sits at the top of every page. Settings, General can turn it back on.')],
+    },
+    {
         date: '2026-12-24',
         lines: [
             tr('Mianserin is now in the catalogue (with its timing from Timmer et al., 1985) and added to the Drug levels tab’s reference list against the AGNP 2017 range.'),

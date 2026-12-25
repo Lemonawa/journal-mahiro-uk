@@ -2611,6 +2611,11 @@ const zh: Record<string, string> = {
     '3,4-MD-PCPy, also written MDPCPY, has a page: a new dissociative, with the dose, the times and the binding figures FreeODwiki gives it, and a note at every turn that the reports behind them are few.': '3,4-MD-PCPy（也写作 MDPCPY）有了自己的页面：一种新的解离剂，剂量、时长与受体结合数据都来自 FreeODwiki，页面上也逐处说明这些数据背后的报告极少',
     'Amantadine’s page has the same warning about dizziness, from its FDA label.': '金刚烷胺的页面也加上了同样的头晕警告，出自美国 FDA 药品说明书',
     'Hu Jintao’s page has a lollipop to give him beside what else he’s called, as 寻寻’s does, one a day, with its own count.': '胡锦涛的页面和寻寻的一样，在别名旁边有一根棒棒糖可以送给他，每天一根，单独计数',
+    // pages/Settings.tsx
+    'Site address': '网站网址',
+    'Show the site’s address at the top of every page': '在每一页顶部显示网站的网址',
+    // pages/Updates.tsx
+    'On a phone, the site’s address no longer sits at the top of every page. Settings, General can turn it back on.': '手机上每一页顶部不再显示网站的网址，可以在“设置”的“一般”里重新开启',
 };
 
 export default zh;
