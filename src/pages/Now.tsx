@@ -9,6 +9,7 @@ import { SessionChart, stackPhaseAt } from '../components/SessionChart';
 import { ShareNight, CheckIn } from '../components/ShareNight';
 import { Waiting } from '../components/Waiting';
 import { loadCombos, type ComboMatrix, type IndexEntry } from '../lib/data';
+import type { Going } from '../lib/advice';
 import { stackEnd, stackLatest, stacks } from '../lib/curve';
 import { tr } from '../lib/i18n';
 import { colorOf, logFrom, sessionsOf, useJournal } from '../lib/journal';
@@ -123,6 +124,17 @@ function NotRight({ ends }: { ends: { label: string; words: string }[] }) {
     );
 }
 
+/** Splits what's active on Now into the newest session (only while it is still
+ *  going on, whole) and what remains active from earlier sessions. Something
+ *  taken again in the newest session counts with it. */
+export function splitNow<T extends { ds: { id: string }[] }>(going: Going[], courses: T[]): { main?: Going; current: T[]; earlier: T[] } {
+    const main = going[0]?.whole ? going[0] : undefined;
+    if (!main) return { current: [], earlier: courses };
+    const ids = new Set(main.doses.map(i => i.id));
+    const inMain = (d: T) => d.ds.some(x => ids.has(x.id));
+    return { main, current: courses.filter(inMain), earlier: courses.filter(d => !inMain(d)) };
+}
+
 export function Now({ index, byId }: { index: IndexEntry[] | null; byId: Map<string, IndexEntry> }) {
     const { data } = useJournal();
     const now = useNow();
@@ -158,10 +170,7 @@ export function Now({ index, byId }: { index: IndexEntry[] | null; byId: Map<str
                     ? tr('It will pass. {0} usually wears off around {1}.', { 0: d.label ?? '', 1: clockBy(d.end!, now) })
                     : tr('It will pass. {0} can last until around {1}.', { 0: d.label ?? '', 1: clockBy(d.latest!, now) }),
         }));
-    // Something taken again since counts with the session it was taken again in.
-    const main = going[0];
-    const inMain = (d: (typeof courses)[number]) => d.ds.some(x => main.doses.some(i => i.id === x.id));
-    const earlier = main ? courses.filter(d => !inMain(d)) : [];
+    const { main, current, earlier } = splitNow(going, courses);
     // What's shared is the newest session that has begun (lib/watch.ts), as on
     // a session's own page: with that one over, there's nothing to offer beside
     // an older one, but there is for one about to begin.
@@ -169,7 +178,7 @@ export function Now({ index, byId }: { index: IndexEntry[] | null; byId: Map<str
     const listed = !!begun && going.some(g => g.session.id === begun.id);
     const planned = !!main && main.session.start > Date.now();
     const other = !!begun && !listed && (!planned || !sessionOver(begun, details, now));
-    const shared = listed ? begun : main?.session;
+    const shared = listed ? begun : going[0]?.session;
     const t = new Date(now);
     const time = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
 
@@ -233,14 +242,16 @@ export function Now({ index, byId }: { index: IndexEntry[] | null; byId: Map<str
                     </>
                 ) : (
                     <>
-                        <p className={`mt-2 text-base ${muted}`}>{tr('Started {0}, {1} in', { 0: clock(main.session.start), 1: since(main.session.start, now) })}</p>
+                        {main && (
+                            <p className={`mt-2 text-base ${muted}`}>{tr('Started {0}, {1} in', { 0: clock(main.session.start), 1: since(main.session.start, now) })}</p>
+                        )}
 
                         <CheckIn />
 
-                        <ul className="mt-6 space-y-4">{courses.filter(inMain).map(d => row(d))}</ul>
+                        {current.length > 0 && <ul className="mt-6 space-y-4">{current.map(d => row(d))}</ul>}
                         {earlier.length > 0 && (
                             <>
-                                <h2 className="group-heading mt-7 mb-2">{tr('From an earlier session')}</h2>
+                                <h2 className={`group-heading ${current.length > 0 ? 'mt-7' : 'mt-6'} mb-2`}>{tr('From an earlier session')}</h2>
                                 <ul className="space-y-4">{earlier.map(d => row(d, true))}</ul>
                             </>
                         )}
@@ -251,7 +262,7 @@ export function Now({ index, byId }: { index: IndexEntry[] | null; byId: Map<str
                             <ParacetamolLine doses={live.ingestions} now={now} />
                         </div>
                         <div className="mt-3">
-                            <Interactions across={going.length > 1 || !main.whole} pairs={pairsOf(live, byId, details, matrix).filter(p => RANK[p.verdict] >= RANK.Caution)} />
+                            <Interactions across={going.length > 1 || !main} pairs={pairsOf(live, byId, details, matrix).filter(p => RANK[p.verdict] >= RANK.Caution)} />
                         </div>
 
                         <div className="mt-8 flex flex-col gap-3">

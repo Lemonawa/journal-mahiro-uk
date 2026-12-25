@@ -3,7 +3,7 @@ import Smooth from '../components/Smooth';
 import { useSplit } from '../hooks/useWide';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useKept } from '../lib/spring';
-import { GOING_DAYS, asOne, chartable, courseIn, goingOn, sessionEnd, sessionOver } from '../lib/advice';
+import { GOING_DAYS, asOne, chartable, courseIn, goingOn, goingSession, sessionEnd, sessionOver } from '../lib/advice';
 import { medicinesOf, usePerson } from '../lib/person';
 import { loadCombos, loadDetail, type ComboMatrix, type Detail, type IndexEntry, convertAmount, doseText, fmtDose, unitText, nameOf as shownName } from '../lib/data';
 import { wordingOf } from '../lib/wording';
@@ -687,7 +687,7 @@ function JournalHome({ index, byId, view, selected }: { index: IndexEntry[] | nu
             <h2 className="group-heading mb-1">{tr('Current')}</h2>
             <div className="settings-section">
                 {going.map(g => (
-                    <SessionRow key={g.session.id} s={{ ...g.session, ingestions: g.doses }} data={data} byId={byId} now={now} />
+                    <SessionRow key={g.session.id} s={goingSession(g)} data={data} byId={byId} now={now} />
                 ))}
             </div>
             <div className="mt-3">

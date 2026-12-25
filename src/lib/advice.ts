@@ -374,6 +374,15 @@ export function goingOn(
     return !out.length && sessions[0] !== newest && before.every(known) ? whole(sessions[0]) : out;
 }
 
+/** One active session as Overview lists it: the newest one whole, and an
+ *  earlier one narrowed to the doses still active and their own span, so a
+ *  dose taken hours into that session doesn't wear its start time. */
+export function goingSession(g: Going): Session {
+    if (g.whole || !g.doses.length) return g.session;
+    const times = g.doses.map(i => i.time);
+    return { ...g.session, start: Math.min(...times), end: Math.max(...times), ingestions: g.doses };
+}
+
 /** Those sessions as one, for a chart and what doesn't mix: what was drunk in
  *  one is still in the blood in the next. */
 export function asOne(going: Going[]): Session {

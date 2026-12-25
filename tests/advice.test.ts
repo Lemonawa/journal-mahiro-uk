@@ -6,6 +6,7 @@ import {
     chartable,
     daysInARow,
     goingOn,
+    goingSession,
     halfLifeHours,
     lastNightOf,
     lastTaken,
@@ -27,7 +28,9 @@ import { applyWeight } from '../src/lib/store';
 import { courseForDose, latestOf, parseSpan } from '../src/lib/time';
 import { snapshot } from '../src/lib/watch';
 import { takenDaily, wordingOf } from '../src/lib/wording';
+import { stacks } from '../src/lib/curve';
 import { chartDoses } from '../src/pages/Journal';
+import { splitNow } from '../src/pages/Now';
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -417,4 +420,63 @@ test('what’s going on: kinds, what isn’t in yet, and how far back', () => {
     // Nor does one planned for later, while one before isn't known; with everything over, it's shown.
     const plan = [...past, took('p', 'caffeine', 40)];
     assert.deepEqual([at(8, plan, but('l')), at(8, plan), at(30, plan)], [[], ['l'], ['p']]);
+});
+
+test('an earlier session carried into Current or Now uses its active doses’ times, not when the session started', () => {
+    // Session started at 08:00 with oxycodone (ended by 16:00), Monster Energy
+    // added at 16:00 (still active at 21:00), then a newer session later.
+    const t0 = new Date(2026, 11, 25, 8, 0).getTime();
+    const details = Object.fromEntries(['oxycodone', 'monster-energy', 'water', 'caffeine'].map(id => [id, detail(id)]));
+    const morning = dose('oxycodone', t0, { id: 'm', route: 'Oral', dose: 10 });
+    const monster = dose('monster-energy', t0 + 8 * HOUR, { id: 'e', route: 'Oral (Original)', dose: 500, unit: 'mL' });
+    const now = t0 + 13 * HOUR; // 21:00
+
+    // With a newer session still active (20:00 caffeine): Overview lists the
+    // earlier session with Monster's own time (16:00), still linking to the
+    // original session id; Now puts Monster under earlier.
+    const evening = dose('caffeine', t0 + 12 * HOUR, { id: 'c', route: 'Oral', dose: 100, fresh: true });
+    const both = goingOn(sessionsOf([morning, monster, evening]), details, now, undefined, undefined, byId);
+    assert.equal(both.length, 2);
+    assert.equal(goingSession(both[0]), both[0].session);
+    const carried = goingSession(both[1]);
+    assert.deepEqual(
+        [carried.id, carried.start, carried.end, carried.ingestions.map(i => i.id)],
+        ['m', monster.time, monster.time, ['e']],
+    );
+    const bothCourses = stacks(chartDoses(asOne(both), details, () => '')).map(ds => ({ ...ds[ds.length - 1], ds }));
+    const bothSplit = splitNow(both, bothCourses);
+    assert.equal(bothSplit.main?.session.id, 'c');
+    assert.deepEqual(bothSplit.current.map(c => c.id), ['c']);
+    assert.deepEqual(bothSplit.earlier.map(c => c.id), ['e']);
+
+    // With the newer session already over (18:00 water): Overview still gives
+    // 16:00 for Monster, and Now has no current whole session, showing Monster
+    // as from an earlier session rather than "Started 08:00".
+    const water = dose('water', t0 + 10 * HOUR, { id: 'w', route: 'Oral', dose: 250, unit: 'mL', fresh: true });
+    const onlyEarlier = goingOn(sessionsOf([morning, monster, water]), details, now, undefined, undefined, byId);
+    assert.equal(onlyEarlier.length, 1);
+    assert.equal(onlyEarlier[0].whole, undefined);
+    const row = goingSession(onlyEarlier[0]);
+    assert.deepEqual([row.id, row.start, row.end, row.ingestions.map(i => i.id)], ['m', monster.time, monster.time, ['e']]);
+    const earlierCourses = stacks(chartDoses(asOne(onlyEarlier), details, () => '')).map(ds => ({ ...ds[ds.length - 1], ds }));
+    const earlierSplit = splitNow(onlyEarlier, earlierCourses);
+    assert.equal(earlierSplit.main, undefined);
+    assert.deepEqual(earlierSplit.current, []);
+    assert.deepEqual(earlierSplit.earlier.map(c => c.id), ['e']);
+
+    // Multiple active doses in an earlier session span from earliest to latest.
+    const lsd = dose('lsd', t0 + 4 * HOUR, { id: 'l', route: 'Sublingual', dose: 100, unit: 'μg' });
+    const multi = goingOn(sessionsOf([morning, lsd, monster, water]), { ...details, lsd: detail('lsd') }, now, undefined, undefined, byId);
+    const multiRow = goingSession(multi[0]);
+    assert.deepEqual([multiRow.id, multiRow.start, multiRow.end, multiRow.ingestions.map(i => i.id)], ['m', lsd.time, monster.time, ['l', 'e']]);
+
+    // Empty going list and redosed substance carried into the newest session.
+    assert.deepEqual(splitNow([], []), { current: [], earlier: [] });
+    const redose = dose('monster-energy', t0 + 12 * HOUR, { id: 'e2', route: 'Oral (Original)', dose: 500, unit: 'mL', fresh: true });
+    const redosed = goingOn(sessionsOf([morning, monster, redose]), details, now, undefined, undefined, byId);
+    const redoseCourses = stacks(chartDoses(asOne(redosed), details, () => '')).map(ds => ({ ...ds[ds.length - 1], ds }));
+    const redoseSplit = splitNow(redosed, redoseCourses);
+    assert.equal(redoseSplit.main?.session.id, 'e2');
+    assert.deepEqual(redoseSplit.current.map(c => c.id), ['e2']);
+    assert.deepEqual(redoseSplit.earlier, []);
 });
