@@ -83,7 +83,7 @@ the device and sent nowhere, to say on the call.
 
 - Doses taken within 12 hours of each other form a session, drawn on one
   timeline. The session still going sits on top, with anything in it that
-  doesn't mix.
+  doesn't mix, and with what's still active from the ones before it.
 - The log can also be shown as a calendar, a month to a block, to see at a
   glance how often and when: under each day the mark of the first session
   begun on it, in its colours, and "+n" when more began that day. A day with
@@ -113,7 +113,8 @@ the device and sent nowhere, to say on the call.
   benzodiazepine, an opioid, a Z-drug), logged seven days in a row, gets one
   note, in the NHS's words for its kind.
 - Now (`/now`): the night that's going on, on one screen, in large type,
-  with the screen kept on. "I don't feel right" asks first whether it's an
+  with the screen kept on, and what's still active from an earlier session
+  under it. "I don't feel right" asks first whether it's an
   emergency, then says what FRANK says for panic, with a slow breath to
   follow.
 - A dose has an address, `/log/caffeine/100mg/oral`, that opens the form
@@ -146,8 +147,11 @@ products, paracetamol's total, the Now screen, days in a row, a dose's
 address, watching over a night, the card for the crew, the emergency
 page's beat, reading aloud and position, measuring in a liquid, a night's picture,
 and the link to report a mistake.
-All are on to begin with. Off, a feature is hidden and does nothing, and
-what it kept stays for when it's turned back on (`src/lib/features.ts`).
+All are on to begin with. Three more wait to be turned on: drugs of one
+kind added up in a dashed line, a shade after each curve for as long as it
+may still be active, and drug levels. Off, a feature is hidden and does
+nothing, and what it kept stays for when it's turned back on
+(`src/lib/features.ts`).
 The lock, the other code and the plain name have their own switches under
 Lock and privacy. The warnings about a redose too soon and about what
 doesn't mix are always on, and the Telegram bot is the site's, on for
@@ -203,10 +207,11 @@ two ways, chosen in Settings, Features:
   time and amount stand in one of two columns beside the dial, a hairline
   from where it was taken. The date is in the middle.
 
-Both are the session chart's curve (`src/lib/curve.ts`). Under the night,
-each substance is drawn as its structure in the brand's terracotta, its
-name in its curve's colour and what it came to; then what didn't mix, each
-status in words; the rating; and at the foot the logo and the site.
+Both are the session chart's curve (`src/lib/curve.ts`), with the paler
+shade after it where that's turned on. Under the night, each substance is
+drawn as its structure in the brand's terracotta, its name in its curve's
+colour and what it came to; then what didn't mix, each status in words; the
+rating; and at the foot the logo and the site.
 Never the notes. The night isn't uploaded to draw it: the picture is drawn
 quietly while the page is open, so the tap can hand it over at once.
 
@@ -457,10 +462,13 @@ npm run dev
 | `npm test` | The tests in `tests/`: the mix checker against the catalogue, the journal's merging, what the journal says back, the lock, the Telegram bot, measuring in a liquid |
 | `node scripts/data-diff.mjs` | Every dose, timing and combination a data sync changed, against the last commit |
 | `node scripts/plain-icons.mjs` | Draw the plain icon into `public/` |
+| `node scripts/intro-molecules.mjs` | The formulas on the intro's welcome screen, into `src/lib/introMolecules.ts` |
+| `node scripts/drift-curves.mjs` | The curves going by in an empty journal, into `src/lib/driftCurves.ts` |
 | `node scripts/telegram-webhook.mjs` | Point a Telegram bot at the site (see [Telegram](#telegram)) |
-| `npm run data` | Every data step in turn: PsychonautWiki and TripSit, then Wikidata and Wikipedia, PubChem structures, absorption by route, and the dose check |
+| `npm run data` | Every data step in turn: PsychonautWiki and TripSit, then Wikidata and Wikipedia, PubChem structures, absorption by route, the dose check, and the search field's curves |
 | `node scripts/absorption.mjs` | How much of a dose gets in, by route: PsychonautWiki's figures, and Wikipedia's drug infoboxes where the route is named |
 | `node scripts/check-doses.mjs` | Checks every route's doses rise in order on their rail, mends rows whose ranges change unit, and fails on any left |
+| `node scripts/curves.mjs` | The curve each substance's page opens on, all in `public/data/curves.json`, for the search field's line. Run it after changing any timing by hand |
 | `node scripts/sync-wikidata.mjs --write` | Rebuild the reference entries from the cache in `scripts/.cache/`, without fetching |
 | `npm run og` | Draw the link preview cards into `public/og/`, one per substance, and list any whose name doesn't fit its card (`-- --out=<folder>` draws them elsewhere to look at first). About half a minute |
 | `npm run sitemap` | Write `public/sitemap.xml` |
@@ -547,8 +555,9 @@ seconds to. The build's own scripts and stylesheets are the exception: their
 names change when they do, so a kept one is served straight away.
 
 It keeps the page, every file the build made (Vite lists them in
-`build.json`, so the languages' words are kept too), the search index and
-the mix table, each substance as it's opened, and pictures as they're shown.
+`build.json`, so the languages' words are kept too), the search index, the
+curves its field draws and the mix table, each substance as it's opened, and
+pictures as they're shown.
 `src/lib/offline.ts` adds the substances that were saved, logged or looked
 at lately, one file at a time once the page is idle. Accounts (`/api/`) are
 never kept. A new deploy is picked up on the next visit with a connection,

@@ -20,10 +20,11 @@ import {
     isPerKg,
     loadCombos,
 } from '../lib/data';
-import { historyOf, logFrom, useJournal } from '../lib/journal';
+import { logFrom, useJournal } from '../lib/journal';
+import { lastTaken } from '../lib/advice';
 import { RANK, mixRows, type MixRow, type Verdict } from '../lib/mix';
 import { pushRecent, useSaved, formatWeight, useWeight } from '../lib/store';
-import { courseForDose, formatMinutes } from '../lib/time';
+import { clockBy, formatMinutes, latestOf, routesOf, timesOf } from '../lib/time';
 import { useDetail } from '../lib/useIndex';
 import { DOSE_BANDS, reportedRuler } from '../lib/reportedDose';
 import { DoseRuler } from '../components/DoseRuler';
@@ -97,13 +98,6 @@ const MIX_GROUPS: {
         statuses: ['Unknown'],
     },
 ];
-
-
-function routesOf(d: Detail): string[] {
-    const seen: string[] = [];
-    for (const r of [...(d.routeEvidence ?? []), ...d.doseRows, ...d.durationRows]) if (!seen.includes(r.roa)) seen.push(r.roa);
-    return seen;
-}
 
 /** One entry per name, keeping the most serious status any source gave. */
 function dedupe(combos: Combination[]): Combination[] {
@@ -480,7 +474,7 @@ export function Substance({ id, index, byId }: { id: string; index: IndexEntry[]
         </Link>
     );
     const dose = detail.doseRows.find(r => r.roa === roa);
-    const time = detail.durationRows.find(r => r.roa === roa) ?? (evidence?.phases && { roa, ...evidence.phases });
+    const time = timesOf(detail, roa);
     // A medicine for the heart, or a hormone, comes as tablets, gel, patches
     // or vials of a set strength, not as a powder to weigh: what's said of
     // scales isn't for it, nor for anything else that comes ready measured.
@@ -558,12 +552,14 @@ export function Substance({ id, index, byId }: { id: string; index: IndexEntry[]
     const hrt = isHrt(detail.id);
 
     // What the journal says: the last time it was logged, and whether that's still working.
-    const last = historyOf(journal.data.ingestions, detail.id)[0];
     // By the route it was taken; if that isn't documented, the longest any route lasts.
-    const lastC = last ? courseForDose(detail.durationRows, last) : null;
+    const lastC = lastTaken(journal.data.ingestions, detail.id, detail, Date.now());
+    const last = lastC?.dose;
     const lastCourse = lastC?.course ?? null;
     const sinceLast = last ? Math.max(1, Math.round((Date.now() - last.time) / 60000)) : 0;
-    const stillOn = !!(last && lastCourse && sinceLast < lastCourse.over && last.time <= Date.now());
+    // For as long as it can last. Past how long it usually does, it only may be.
+    const stillOn = !!(last && lastCourse && sinceLast < latestOf(lastCourse) && last.time <= Date.now());
+    const mayBe = stillOn && sinceLast >= lastCourse!.over;
     const lastAmount = last ? (last.dose != null ? doseText(last) : tr('an unknown amount')) : '';
     // Tolerance from that dose: when it should be gone, if that's still ahead.
     const resetMs = resetAfter(detail.tolerance?.reset);
@@ -771,10 +767,14 @@ export function Substance({ id, index, byId }: { id: string; index: IndexEntry[]
                             <span>
                                 {stillOn
                                     ? lastCourse!.fromHalfLife
-                                        ? tr('Probably still in your body: you took {0} {1} ago. By its half-life, it takes about {2} to mostly clear, an estimate.', { 0: lastAmount, 1: formatMinutes(sinceLast), 2: formatMinutes(lastCourse!.over) })
-                                        : lastC!.exact
-                                        ? tr('Still active: you took {0} {1} ago, and it lasts about {2}.', { 0: lastAmount, 1: formatMinutes(sinceLast), 2: formatMinutes(lastCourse!.over) })
-                                        : tr('May still be active: you took {0} {1} ago. There’s no timing data for this route; by other routes, it lasts up to {2}.', { 0: lastAmount, 1: formatMinutes(sinceLast), 2: formatMinutes(lastCourse!.over) })
+                                        ? tr('Probably still in your body: you took {0} {1} ago. By its half-life, it can take up to {2} to mostly clear, an estimate.', { 0: lastAmount, 1: formatMinutes(sinceLast), 2: formatMinutes(latestOf(lastCourse!)) })
+                                        : lastC!.byBlood
+                                        ? tr('You took {0} {1} ago. There may still be alcohol in your blood until around {2}.', { 0: lastAmount, 1: formatMinutes(sinceLast), 2: clockBy(last.time + latestOf(lastCourse!) * 60_000, Date.now()) })
+                                        : !lastC!.exact
+                                        ? tr('May still be active: you took {0} {1} ago. There’s no timing data for this route; by other routes, it lasts up to {2}.', { 0: lastAmount, 1: formatMinutes(sinceLast), 2: formatMinutes(latestOf(lastCourse!)) })
+                                        : mayBe
+                                        ? tr('May still be active: you took {0} {1} ago, and it can last up to {2}.', { 0: lastAmount, 1: formatMinutes(sinceLast), 2: formatMinutes(latestOf(lastCourse!)) })
+                                        : tr('Still active: you took {0} {1} ago, and it can last up to {2}.', { 0: lastAmount, 1: formatMinutes(sinceLast), 2: formatMinutes(latestOf(lastCourse!)) })
                                     : tr('You last logged {0} {1}.', { 0: lastAmount, 1: sinceLast < 2880 ? tr('{0} ago', { 0: formatMinutes(sinceLast) }) : tr('on {0}', { 0: new Date(last.time).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' }) }) })}
                                 {baselineText}
                             </span>

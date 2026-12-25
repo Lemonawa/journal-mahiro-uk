@@ -19,7 +19,8 @@ import { MixBond, mixTone } from '../components/MixBond';
 import { mechanismFor } from '../lib/mechanisms';
 import { dataText, phraseList, tr } from '../lib/i18n';
 import { sessionsOf, useJournal } from '../lib/journal';
-import { courseForDose } from '../lib/time';
+import { courseIn } from '../lib/advice';
+import { latestOf } from '../lib/time';
 import { medicinesOf, usePerson } from '../lib/person';
 import { useFeature } from '../lib/features';
 
@@ -33,18 +34,21 @@ const EXAMPLES: [string, string][] = [
 
 
 /** What the journal says is still working: the latest session's substances
- *  whose effects aren't over yet (six hours, when how long isn't known). */
+ *  that may not be over yet (six hours, when how long isn't known). */
 function useStillActive(byId: Map<string, IndexEntry>, details: Record<string, Detail>) {
     const { data } = useJournal();
     const now = Date.now();
     const latest = sessionsOf(data.ingestions)[0];
     const ids = new Set<string>();
+    // Those not yet at the time they usually end by. Past it, it only may be active.
+    const sure = new Set<string>();
     for (const i of latest?.ingestions ?? []) {
         if (!byId.has(i.substance)) continue;
-        const c = courseForDose(details[i.substance]?.durationRows, i);
-        if (now < i.time + (c ? c.course.over : 360) * 60_000) ids.add(i.substance);
+        const c = courseIn(latest, i, details);
+        if (now < i.time + (c ? latestOf(c) : 360) * 60_000) ids.add(i.substance);
+        if (c && now < i.time + c.over * 60_000) sure.add(i.substance);
     }
-    return { ids: [...ids], candidates: [...new Set((latest?.ingestions ?? []).map(i => i.substance).filter(x => byId.has(x)))] };
+    return { ids: [...ids], sure, candidates: [...new Set((latest?.ingestions ?? []).map(i => i.substance).filter(x => byId.has(x)))] };
 }
 
 /** A pair's answer, and what it was read without (see `pairs` below).
@@ -202,7 +206,7 @@ export function Mix({ ids, index, byId }: { ids: string[]; index: IndexEntry[] |
 
                 {activeOff.length > 0 && (
                     <p className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-[var(--text-muted)]">
-                        <span className="-me-2">{tr('Still active:')}</span>
+                        <span className="-me-2">{activeOff.every(e => working.sure.has(e.id)) ? tr('Still active:') : tr('May still be active:')}</span>
                         {activeOff.map(e => (
                             <button
                                 key={e.id}

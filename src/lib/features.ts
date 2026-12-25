@@ -31,11 +31,13 @@ export type Feature =
     | 'picture'
     | 'report'
     | 'together'
+    | 'shade'
     | 'levels';
 
-/** Off until turned on: an estimate some would rather not see unasked, and
- *  blood levels, which most who keep a journal here have no use for. */
-const DEFAULT_OFF: ReadonlySet<Feature> = new Set(['together', 'levels']);
+/** Off until turned on: an estimate some would rather not see unasked; a
+ *  shade that makes every chart longer to say what's written under it too;
+ *  and blood levels, which most who keep a journal here have no use for. */
+const DEFAULT_OFF: ReadonlySet<Feature> = new Set(['together', 'shade', 'levels']);
 
 /** Every feature, grouped as Settings lists them, with what its switch says. */
 export const FEATURES: { group: string; items: { id: Feature; label: string; says: string }[] }[] = [
@@ -60,6 +62,11 @@ export const FEATURES: { group: string; items: { id: Feature; label: string; say
                 id: 'together',
                 label: 'Drugs of one kind added up',
                 says: 'When two different depressants or opioids, or two stimulants, are active at once, the session chart adds them up in a dashed line, each against its own common dose. An estimate.',
+            },
+            {
+                id: 'shade',
+                label: 'Shaded range',
+                says: 'After a time curve, a paler shade runs on from where it usually ends to the longest time its source gives: in the journal, on substance pages and in a session’s image. The time axis gets longer to fit it.',
             },
             {
                 id: 'levels',

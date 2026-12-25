@@ -191,7 +191,7 @@ export function FeaturesPage() {
             <PageHeader backTo title={tr('Features')} />
             <div className={`${PAGE_COLUMN} mt-3 pb-10 space-y-8`}>
                 <p className={`text-sm ${muted}`}>
-                    {tr('All of these are on by default. Turning one off hides it, but anything it saved (limits, medicines, products) is kept and comes back when you turn it on again.')}
+                    {tr('Most of these are on by default. Turning one off hides it, but anything it saved (limits, medicines, products) is kept and comes back when you turn it on again.')}
                 </p>
                 {FEATURES.map(g => (
                     <section key={g.group}>

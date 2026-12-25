@@ -4,9 +4,9 @@ import type { Ingestion } from './journal';
 /* Blood alcohol, roughly, by Widmark's formula: the grams of alcohol drunk,
    over the body's water (its weight times a ratio, about 0.55 to 0.68: lower
    for more fat or less muscle, and usually for women), less about 0.015% an
-   hour from the first drink. Without the person's sex the ratio is a range,
-   so the answer is too. It counts a drink as absorbed at once, so it runs
-   high just after one, which is the safe side to be wrong on. */
+   hour for as long as there's any in it. Without the person's sex the ratio
+   is a range, so the answer is too. It counts a drink as absorbed at once, so
+   it runs high just after one, which is the safe side to be wrong on. */
 
 const RATIO = { low: 0.55, high: 0.68 };
 /** Burned off an hour, as a percentage of blood. */
@@ -30,14 +30,32 @@ const drinksOf = (doses: Ingestion[]): Drink[] =>
         return g != null && g > 0 ? [{ g, time: i.time }] : [];
     });
 
+/** Burned off between two times, in percent. */
+const burned = (from: number, to: number) => PER_HOUR * ((to - from) / HOUR);
+
+/** What's in the blood just after each drink, in percent, for a ratio: the
+ *  drink, and what's left of the ones before. However long it is between two
+ *  of them, less than nothing is never left: sober hours after lunch don't
+ *  burn off any of the evening's. */
+function steps(doses: Ingestion[], ratio: number, kg: number): { time: number; level: number }[] {
+    let level = 0;
+    let time = 0;
+    return drinksOf(doses)
+        .sort((a, b) => a.time - b.time)
+        .map(d => {
+            level = Math.max(0, level - burned(time, d.time)) + (d.g / (ratio * kg * 1000)) * 100;
+            time = d.time;
+            return { time, level };
+        });
+}
+
 /** The estimate at time `t`, as [low, high] percent, or null when it's
  *  nothing (before the first drink, or after it's all burned off). */
 export function bloodAlcoholAt(doses: Ingestion[], kg: number, t: number): [number, number] | null {
-    const drunk = drinksOf(doses).filter(d => d.time <= t);
-    if (!drunk.length) return null;
-    const grams = drunk.reduce((a, d) => a + d.g, 0);
-    const hours = (t - Math.min(...drunk.map(d => d.time))) / HOUR;
-    const at = (r: number) => Math.max(0, (grams / (r * kg * 1000)) * 100 - PER_HOUR * hours);
+    const at = (ratio: number) => {
+        const last = steps(doses.filter(i => i.time <= t), ratio, kg).pop();
+        return last ? Math.max(0, last.level - burned(last.time, t)) : 0;
+    };
     const range: [number, number] = [at(RATIO.high), at(RATIO.low)];
     return range[1] > 0 ? range : null;
 }
@@ -45,20 +63,16 @@ export function bloodAlcoholAt(doses: Ingestion[], kg: number, t: number): [numb
 /** Its highest, which by this reckoning is just after the last drink that
  *  raised it; and when the high end of the estimate is back to zero. */
 export function bloodAlcohol(doses: Ingestion[], kg: number): { peak: [number, number]; peakAt: number; clearAt: number } | null {
-    const drinks = drinksOf(doses).sort((a, b) => a.time - b.time);
-    if (!drinks.length) return null;
-    let peak: [number, number] = [0, 0];
-    let peakAt = drinks[0].time;
-    for (const d of drinks) {
-        const r = bloodAlcoholAt(doses, kg, d.time);
-        if (r && r[1] > peak[1]) {
-            peak = r;
-            peakAt = d.time;
-        }
-    }
-    const grams = drinks.reduce((a, d) => a + d.g, 0);
-    const clearAt = drinks[0].time + (((grams / (RATIO.low * kg * 1000)) * 100) / PER_HOUR) * HOUR;
-    return { peak, peakAt, clearAt };
+    const low = steps(doses, RATIO.high, kg);
+    const high = steps(doses, RATIO.low, kg);
+    if (!high.length) return null;
+    const top = high.reduce((best, x, k) => (x.level > high[best].level ? k : best), 0);
+    const last = high[high.length - 1];
+    return {
+        peak: [low[top].level, high[top].level],
+        peakAt: high[top].time,
+        clearAt: last.time + (last.level / PER_HOUR) * HOUR,
+    };
 }
 
 /** "0.05–0.06%", "under 0.01%". */

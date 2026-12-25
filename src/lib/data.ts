@@ -331,8 +331,13 @@ export interface Detail {
 
 export type ComboMatrix = Record<string, Record<string, { status: string; note?: string }>>;
 
+/** A dose's curve in four times, minutes from taking it: the first effects,
+ *  the peak's start and its end, and when it's over. */
+export type Curve = [firstEffects: number, peakStart: number, peakEnd: number, over: number];
+
 let indexPromise: Promise<IndexEntry[]> | null = null;
 let combosPromise: Promise<ComboMatrix> | null = null;
+let curvesPromise: Promise<Record<string, Curve>> | null = null;
 const details = new Map<string, Promise<Detail>>();
 
 async function getJson<T>(url: string): Promise<T> {
@@ -355,6 +360,16 @@ export function loadCombos(): Promise<ComboMatrix> {
     throw e;
   });
   return combosPromise;
+}
+
+/** The curve each substance's page opens on, for those that have one
+ *  (scripts/curves.mjs). */
+export function loadCurves(): Promise<Record<string, Curve>> {
+  curvesPromise ??= getJson<Record<string, Curve>>('/data/curves.json').catch((e) => {
+    curvesPromise = null;
+    throw e;
+  });
+  return curvesPromise;
 }
 
 export function loadDetail(id: string): Promise<Detail> {

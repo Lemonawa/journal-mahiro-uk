@@ -7,6 +7,7 @@ import {
     dayWord,
     formatMinutes,
     formatSpan,
+    latestOf,
     nowRounded,
     parseSpan,
     type Course,
@@ -15,7 +16,9 @@ import { ClockDial } from './ClockDial';
 import { headerAction, headerActionAccent } from './PageHeader';
 import { ChevronDown, Clock } from './icons';
 import { useScrub, yOnPieces, type Piece } from './scrub';
+import { clipPieces, stageOf } from '../lib/curve';
 import { tr } from '../lib/i18n';
+import { useFeature } from '../lib/features';
 import type { Wording } from '../lib/wording';
 
 /* How long, drawn as hrt.mahiro.uk draws its hormone level timeline
@@ -23,7 +26,9 @@ import type { Wording } from '../lib/wording';
    right, then the plot run out a little past the column, flat gridlines across,
    the line in the chart colour sweeping in, the peak a quiet wash with dashed
    edges and its name in the corner the way the target band is, and "now" a
-   dotted upright with a point where it meets the line. */
+   dotted upright with a point where it meets the line. With Shaded range
+   turned on (Settings, Features), a shade reaches on after the line to the
+   longest its source gives. */
 
 const H = 240;
 const TOP = 16;
@@ -49,14 +54,10 @@ function nowMinutes() {
     return d.getHours() * 60 + d.getMinutes();
 }
 
-/** "02:40 to 07:40" rolled, in two pieces that fold onto a second line where
- *  the row is too narrow for both: "tomorrow 02:40 to tomorrow 07:40" in
- *  Chinese on a phone otherwise runs past the edge. */
-function RangeRoll({ from, to }: { from: string; to: string }) {
-    const whole = tr('{0} to {1}', { 0: '\u0000', 1: '\u0001' });
-    const cut = whole.indexOf('\u0001');
-    const head = whole.slice(0, cut).replace('\u0000', from).trimEnd();
-    const tail = whole.slice(cut).replace('\u0001', to).trimStart();
+/** A line with a time in it, rolled in two pieces that fold onto a second
+ *  line where the row is too narrow for both: "tomorrow 02:40 to tomorrow
+ *  07:40" in Chinese on a phone otherwise runs past the edge. */
+function Folding({ head, tail }: { head: string; tail: string }) {
     return (
         <span className="flex flex-wrap justify-end gap-x-[0.3em]">
             <Roll text={head} />
@@ -65,40 +66,60 @@ function RangeRoll({ from, to }: { from: string; to: string }) {
     );
 }
 
+/** "02:40 to 07:40", folding before the later time. */
+function RangeRoll({ from, to }: { from: string; to: string }) {
+    const whole = tr('{0} to {1}', { 0: '\u0000', 1: '\u0001' });
+    const cut = whole.indexOf('\u0001');
+    return <Folding head={whole.slice(0, cut).replace('\u0000', from).trimEnd()} tail={whole.slice(cut).replace('\u0001', to).trimStart()} />;
+}
+
+/** "02:15 tomorrow at the latest", folding between the time and the words,
+ *  whichever comes first. */
+function LatestRoll({ time }: { time: string }) {
+    const [before, after] = tr('{0} at the latest', { 0: '\u0000' }).split('\u0000').map(w => w.trim());
+    return before ? <Folding head={before} tail={`${time} ${after}`.trim()} /> : <Folding head={time} tail={after} />;
+}
+
 /** Where it is, so many minutes after taking it. */
 function phaseOf(course: Course, m: number, wording: Wording): string {
-    const { firstEffects: a, peakStart: b, peakEnd: c, over: d, afterEnd } = course;
+    const stage = stageOf(course, m);
     if (wording === 'absorb') {
-        if (m < a) return tr('Not absorbed yet');
-        if (m < b) return tr('Being absorbed');
-        if (m < c) return tr('Most absorbed');
-        if (m < d) return tr('Being passed');
+        if (stage === 'starting') return tr('Not absorbed yet');
+        if (stage === 'coming up') return tr('Being absorbed');
+        if (stage === 'peak') return tr('Most absorbed');
+        if (stage === 'wearing off') return tr('Being passed');
+        if (stage === 'may still be active') return tr('May still be passing');
         return tr('Mostly passed');
     }
     if (wording === 'sugar') {
-        if (m < a) return tr('Not rising yet');
-        if (m < b) return tr('Blood sugar rising');
-        if (m < c) return tr('Blood sugar highest');
-        if (m < d) return tr('Blood sugar falling');
+        if (stage === 'starting') return tr('Not rising yet');
+        if (stage === 'coming up') return tr('Blood sugar rising');
+        if (stage === 'peak') return tr('Blood sugar highest');
+        if (stage === 'wearing off') return tr('Blood sugar falling');
+        if (stage === 'may still be active') return tr('Blood sugar may still be falling');
         return tr('Mostly back down');
     }
-    const level = wording === 'level';
-    if (m < a) return tr('Before it starts');
-    if (m < b) return level ? tr('Rising') : tr('Coming up');
-    if (m < c) return tr('Peak');
-    if (m < d) return tr('Wearing off');
-    if (afterEnd != null && m < afterEnd) return tr('After-effects');
+    if (stage === 'starting') return tr('Before it starts');
+    if (stage === 'coming up') return wording === 'level' ? tr('Rising') : tr('Coming up');
+    if (stage === 'peak') return tr('Peak');
+    if (stage === 'wearing off') return tr('Wearing off');
+    // A half-life says what's left in the body, not what it still does.
+    if (stage === 'may still be active') return course.fromHalfLife ? tr('May still be in the body') : tr('May still be active');
+    if (course.afterLatest != null && m < course.afterLatest) return tr('After-effects');
     return tr('Over');
 }
 
 function Curve({
     course,
+    shaded,
     start,
     W,
     relative,
     wording,
 }: {
     course: Course;
+    /** How far the shade after the line runs; 0 for none. */
+    shaded: number;
     start: number;
     W: number;
     relative: boolean;
@@ -109,18 +130,18 @@ function Curve({
     // a corner, so the plot shows at most half as long again after it ends and
     // lets the dashed tail run off the edge; the words give the real time.
     const tailEnd = course.afterEnd != null ? Math.min(course.afterEnd, course.over * 1.5) : null;
-    // Without after-effects the line still settles onto the baseline after
-    // "mostly over", rather than stopping in mid-air at the right edge.
-    const settle = tailEnd == null ? Math.max((course.over - course.peakEnd) * 0.35, course.over * 0.06) : 0;
-    const end = (tailEnd ?? course.over + settle) * 1.03;
+    const { firstEffects: a, peakStart: b, peakEnd: c, over: d } = course;
+    // Where the falling line lands: at "mostly over", as in the journal, when
+    // after-effects or a shade carry on from there; before a shade, a moment
+    // after a peak that can last until then, so as not to drop straight down.
+    // With neither, it settles onto the baseline a little later, rather than
+    // stopping in mid-air at the right edge.
+    const D = tailEnd != null ? d : shaded ? Math.min(shaded, Math.max(d, c + d * 0.06)) : d + Math.max((d - c) * 0.35, d * 0.06);
+    const low = tailEnd != null ? 0.08 : 0;
+    const end = Math.max(tailEnd ?? D, shaded) * 1.03;
     const plotW = W - LEFT - RIGHT;
     const x = (m: number) => LEFT + (m / end) * plotW;
     const y = (lvl: number) => BASE - lvl * (BASE - TOP - 10);
-    const { firstEffects: a, peakStart: b, peakEnd: c, over: d } = course;
-    // Where the falling line lands: on the baseline a little after "mostly
-    // over", or at the after-effects' tail, which carries on from there.
-    const D = d + settle;
-    const low = settle ? 0 : 0.08;
 
     // The line as pieces, so a point on it can be found as well as drawn.
     const pieces: Piece[] = [
@@ -144,6 +165,23 @@ function Curve({
         tailEnd != null
             ? `M${x(d)} ${y(0.08)} C${x(d + (tailEnd - d) * 0.5)} ${y(0.06)} ${x(tailEnd - (tailEnd - d) * 0.2)} ${y(0.01)} ${LEFT + plotW} ${y(0.01)}`
             : null;
+    // Out along the fall at its latest, from the latest the peak can end, and
+    // back along what's drawn there: the after-effects' tail as far as it's
+    // reached, or the baseline, then the line.
+    const e = course.peakLatest ?? c;
+    const under = shaded && tailPiece ? clipPieces([tailPiece], x(shaded))[0] : null;
+    const tailUnder = under && 'cubic' in under ? under.cubic : null;
+    const foot = tailUnder ? tailUnder[3][1] : y(0);
+    const shade = shaded
+        ? [
+              `M${x(c)} ${y(1)}`,
+              `L${x(e)} ${y(1)}`,
+              `C${x(e + (shaded - e) * 0.45)} ${y(1)} ${x(e + (shaded - e) * 0.5)} ${y(low)} ${x(shaded)} ${foot}`,
+              tailUnder ? `C${tailUnder[2].join(' ')} ${tailUnder[1].join(' ')} ${tailUnder[0].join(' ')}` : `L${x(D)} ${y(low)}`,
+              `C${x(c + (D - c) * 0.5)} ${y(low)} ${x(c + (D - c) * 0.45)} ${y(1)} ${x(c)} ${y(1)}`,
+              'Z',
+          ].join(' ')
+        : null;
     const yAt = (px: number) => yOnPieces(tailPiece ? [...pieces, tailPiece] : pieces, px) ?? y(tailPiece ? 0.01 : 0);
 
     // About one label per 64px: whole hours on the clock, or minutes from
@@ -271,6 +309,7 @@ function Curve({
                             {label(t)}
                         </text>
                     ))}
+                {shade && <path d={shade} className="tl-late chart-appear" style={{ animationDelay: '240ms' }} />}
                 <path d={main} className="tl-line chart-sweep" pathLength={1} />
                 {tail && <path d={tail} className="tl-tail" />}
                 <circle cx={x(0)} cy={y(0)} r="4" className="tl-dose" />
@@ -344,18 +383,28 @@ export function Timeline({ row, wording = 'feel' }: { row: DurationRow; wording?
     const span = (x: NonNullable<ReturnType<typeof parseSpan>>) => formatSpan(x);
     const title = <h2 className="text-sm font-medium text-[var(--text)] truncate">{tr('Duration')}</h2>;
 
+    // How far the shade after the line runs, once it's turned on: to the
+    // longest its source gives. None where nothing longer is given, or only a
+    // half-life is, which isn't how long it's felt.
+    const withShade = useFeature('shade');
+    const shaded = withShade && drawn && !drawn.fromHalfLife && latestOf(drawn) > drawn.over ? latestOf(drawn) : 0;
+    const paler = shaded > 0 && (
+        <p className="footnote">{tr('The paler part after the curve runs to the longest its source gives, {0}.', { 0: formatMinutes(shaded) })}</p>
+    );
+
     // A guessed shape is still drawn, said to be an estimate, with the
     // timings the source does give listed under it rather than clock times.
     const estimate = drawn?.guessed ? (
         <div className="mb-3">
             <div ref={box} className="-mx-4 md:-mx-6">
-                <Curve course={drawn} start={drawn.over < 60 ? 0 : start} W={W} relative={drawn.over < 60} wording={drawn.fromHalfLife ? 'level' : wording} />
+                <Curve course={drawn} shaded={shaded} start={drawn.over < 60 ? 0 : start} W={W} relative={drawn.over < 60} wording={drawn.fromHalfLife ? 'level' : wording} />
             </div>
             <p className="footnote !mt-1">
                 {drawn.fromHalfLife
                     ? tr('Estimated: the level in the body, worked out from the half-life, not how long it’s felt.')
                     : tr('Estimated: no source says when it peaks, so the shape is worked out from the times below.')}
             </p>
+            {paler}
         </div>
     ) : null;
 
@@ -420,6 +469,8 @@ export function Timeline({ row, wording = 'feel' }: { row: DurationRow; wording?
     const s = course.spans;
     const isNow = start === nowRounded();
     const relative = course.over < 60;
+    const over = at(start, course.over);
+    const latest = at(start, latestOf(course));
 
     return (
         <div>
@@ -456,7 +507,7 @@ export function Timeline({ row, wording = 'feel' }: { row: DurationRow; wording?
             )}
 
             <div ref={box} className="-mx-4 md:-mx-6">
-                <Curve course={course} start={relative ? 0 : start} W={W} relative={relative} wording={wording} />
+                <Curve course={course} shaded={shaded} start={relative ? 0 : start} W={W} relative={relative} wording={wording} />
             </div>
 
             {relative ? (
@@ -507,15 +558,20 @@ export function Timeline({ row, wording = 'feel' }: { row: DurationRow; wording?
                     <div className="fact-row">
                         <span>{absorb ? tr('Mostly passed by') : sugar ? tr('Mostly back down by') : level ? tr('Mostly worn off by') : tr('Mostly over by')}</span>
                         <span className="tabular">
-                            <Roll text={at(start, course.over)} />
+                            <Roll text={over} />
+                            {latest !== over && (
+                                <span className="fact-sub">
+                                    <LatestRoll time={latest} />
+                                </span>
+                            )}
                             {total && <span className="fact-sub">{tr('{0} in all', { 0: span(total) })}</span>}
                         </span>
                     </div>
-                    {course.afterEnd != null && s.afterEffects && (
+                    {course.afterLatest != null && course.afterLatest > latestOf(course) && s.afterEffects && (
                         <div className="fact-row">
                             <span>{tr('After-effects can last until')}</span>
                             <span className="tabular">
-                                <Roll text={at(start, course.afterEnd)} />
+                                <Roll text={at(start, course.afterLatest)} />
                                 <span className="fact-sub">
                                     {tr('{0} more', { 0: span(s.afterEffects) })}
                                 </span>
@@ -524,8 +580,9 @@ export function Timeline({ row, wording = 'feel' }: { row: DurationRow; wording?
                     )}
                 </div>
             )}
+            {paler}
             <p className="footnote">
-                {relative
+                {relative && latestOf(course) < 60
                     ? tr('It wears off within minutes, which makes it easy to keep redosing. Repeated doses add up, even though each one fades quickly.')
                     : absorb
                       ? tr('Times use the middle of each range: about {0} from start to finish. It may be faster or slower for you. Healthy kidneys pass about 0.8 to 1 litre an hour at most: drink more than that, hour after hour, and it builds up.', { 0: formatMinutes(course.over) })

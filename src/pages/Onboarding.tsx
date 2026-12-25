@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import Doodle from '../components/Doodle';
+import { Formula } from '../components/Formula';
+import FormulaField from '../components/FormulaField';
 import LevelRail from '../components/LevelRail';
 import { Molecule } from '../components/Molecule';
 import { Odometer } from '../components/Odometer';
@@ -11,10 +13,13 @@ import { PALETTE } from '../lib/journal';
 import { VERDICT, type Verdict } from '../lib/mix';
 import type { Course } from '../lib/time';
 import type { DosageForm } from '../components/doodles';
+import { nameOf } from '../lib/data';
 import { isZh, tr } from '../lib/i18n';
-import { LANG_NAMES, useLang } from '../lib/lang';
+import { INTRO_MOLECULES } from '../lib/introMolecules';
+import { LANG_NAMES, useLang, warmLang } from '../lib/lang';
 import type { Lang } from '../lib/i18n';
 import KeptImage from '../components/KeptImage';
+import Tick from '../components/Tick';
 
 /* The intro: a short story told with the app itself. Each screen is a
    stage (a live piece of the site: the dose rail rolling through its bands,
@@ -97,34 +102,6 @@ function useCycle(n: number, ms: number, active: boolean, from = 0) {
 }
 
 /* ── the stages ─────────────────────────────────────────────────────── */
-
-/** The logo, with molecules drifting round it. */
-function WelcomeStage() {
-    const drift: [string, string, CSSProperties][] = [
-        ['caffeine', 'tablet', { left: '6%', top: '10%', '--d': '9s', '--r0': '-8deg', '--r1': '4deg' } as CSSProperties],
-        ['estradiol-valerate', 'tablet', { right: '4%', top: '6%', '--d': '11s', '--r0': '6deg', '--r1': '-4deg' } as CSSProperties],
-        ['nicotine', 'tablet', { left: '2%', bottom: '8%', '--d': '10s', '--r0': '4deg', '--r1': '-6deg' } as CSSProperties],
-        ['melatonin', 'capsule', { right: '6%', bottom: '10%', '--d': '12s', '--r0': '-5deg', '--r1': '5deg' } as CSSProperties],
-    ];
-    return (
-        <div className="relative h-full w-full">
-            {drift.map(([id, form, style]) => (
-                <span key={id} className="ob-float absolute opacity-60" style={style}>
-                    <Molecule id={id} form={form as 'capsule'} size="lg" />
-                </span>
-            ))}
-            <div className="absolute inset-0 flex items-center justify-center">
-                <img
-                    src="/logo.png"
-                    alt=""
-                    width={124}
-                    height={124}
-                    className="ob-pop size-[124px] rounded-full"
-                />
-            </div>
-        </div>
-    );
-}
 
 /* The substances the dose screen reads off one after another: each its own
    route, unit, common band and scale, landing in a different band. All of
@@ -268,6 +245,27 @@ function Crossfade({ k, delay = 0, render, className = '' }: { k: number; delay?
                 {render(k)}
             </div>
         </div>
+    );
+}
+
+/** A formula with its name under it, turning into one after another. */
+function WelcomeStage({ active }: { active: boolean }) {
+    const [k, setK] = useState(0);
+    const name = (i: number) => (
+        <>
+            <p className="text-sm font-medium text-[var(--text)]">{nameOf(INTRO_MOLECULES[i])}</p>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                <Formula of={INTRO_MOLECULES[i].formula} />
+            </p>
+        </>
+    );
+    return (
+        <>
+            <FormulaField active={active} onShow={setK} />
+            <div className="pointer-events-none absolute inset-x-0 top-[75%] text-center" aria-hidden="true">
+                <Crossfade k={k} delay={240} render={name} />
+            </div>
+        </>
     );
 }
 
@@ -445,12 +443,12 @@ function PrivateStage() {
 
 /** The three languages, each under its own name. */
 function LanguageStage() {
-    const { lang, setChoice } = useLang();
+    const { going, setChoice } = useLang();
     const langs: Lang[] = ['zh-Hans', 'zh-Hant', 'en'];
     return (
         <div className="flex w-full max-w-[18rem] flex-col gap-2.5" role="radiogroup" aria-label={tr('Language')}>
             {langs.map(l => {
-                const on = l === lang;
+                const on = l === going;
                 return (
                     <button
                         key={l}
@@ -458,6 +456,8 @@ function LanguageStage() {
                         role="radio"
                         aria-checked={on}
                         lang={l === 'en' ? 'en' : l}
+                        onPointerEnter={() => warmLang(l)}
+                        onFocus={() => warmLang(l)}
                         onClick={() => void setChoice(l)}
                         className={`flex items-center justify-between rounded-2xl border px-4 py-3.5 text-start text-base transition-colors ${
                             on
@@ -466,7 +466,7 @@ function LanguageStage() {
                         }`}
                     >
                         {LANG_NAMES[l]}
-                        {on && <Check size={16} strokeWidth={2.4} />}
+                        <Tick on={on} strokeWidth={2.4} tone="current" />
                     </button>
                 );
             })}
@@ -614,7 +614,7 @@ const SCREENS: Screen[] = [
         kicker: 'Oyama Journal',
         title: 'Know what you take',
         body: 'With Oyama Journal you can look up over 3,000 substances, check combinations and keep a journal, and it’s free and stays on your device',
-        stage: () => <WelcomeStage />,
+        stage: active => <WelcomeStage active={active} />,
     },
     {
         kicker: 'Look it up',

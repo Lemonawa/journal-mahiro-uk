@@ -90,15 +90,19 @@ function Tabs<K extends string>({
  * back from the left, on the same motion as switching pages. Key the panel on
  * the value so it remounts and the entrance plays. Empty on first render, so
  * a page doesn't slide its first panel in on top of its own page transition.
+ *
+ * Where two tabs can show the same panel, give what's shown as `panel` and key
+ * on that: it slides only when the tab and the panel both change.
  */
-export function useSwitchAnimation<K>(value: K, order: readonly K[]): string {
-    const prev = useRef(value);
+export function useSwitchAnimation<K>(value: K, order: readonly K[], panel: K = value): string {
+    const prev = useRef({ value, panel });
     const cls = useRef('');
-    if (prev.current !== value) {
+    const was = prev.current;
+    if (was.panel !== panel) {
         cls.current =
-            order.indexOf(value) >= order.indexOf(prev.current) ? 'view-enter-forward' : 'view-enter-backward';
-        prev.current = value;
+            was.value === value ? '' : order.indexOf(value) >= order.indexOf(was.value) ? 'view-enter-forward' : 'view-enter-backward';
     }
+    prev.current = { value, panel };
     return cls.current;
 }
 

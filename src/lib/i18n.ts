@@ -17,8 +17,11 @@ let lang: Lang = 'en';
 let dict: Record<string, string> | null = null;
 
 /** The catalogue's own words (lib/zh-Hant-data.ts or lib/zh-Hans-data.ts),
- *  keyed loosely. */
-let data: Map<string, string> | null = null;
+ *  as they come. */
+let catalogue: Record<string, string> | null = null;
+/** The words an infobox phrase is put into Chinese with
+ *  (lib/zh-Hant-data.ts), as they come. */
+let vocabulary: [string, string][] | null = null;
 
 /** A line as the catalogue's words are keyed: case, hyphens, doubled
  *  spaces, a leading "Note:" and a final full stop don't count. */
@@ -31,35 +34,54 @@ const loose = (s: string) =>
         .replace(/[.。]$/, '')
         .toLowerCase();
 
-/** The words an infobox phrase is put into Chinese with, longest first
- *  (lib/zh-Hant-data.ts). */
-let terms: [RegExp, string][] | null = null;
+/* The catalogue's words keyed loosely, and the vocabulary longest first as
+   patterns. Four thousand lines take a moment to key, so it's done when a
+   page first asks for one, not while the language is being switched, and
+   kept for when that writing is switched back to. */
+const keyed = new WeakMap<object, Map<string, string>>();
+const patterns = new WeakMap<object, [RegExp, string][]>();
+
+function dataMap(): Map<string, string> | null {
+    if (!catalogue) return null;
+    let m = keyed.get(catalogue);
+    if (!m) keyed.set(catalogue, (m = new Map(Object.entries(catalogue).map(([k, v]) => [loose(k), v]))));
+    return m;
+}
+
+function termList(): [RegExp, string][] | null {
+    if (!vocabulary) return null;
+    let t = patterns.get(vocabulary);
+    if (!t) {
+        t = [...vocabulary]
+            .sort((a, b) => b[0].length - a[0].length)
+            .map(([en, zh]) => [new RegExp(`(^|[^A-Za-z])${en.replace(/[-\s]/g, '[-\\s]')}(s|es)?(?![A-Za-z])`, 'gi'), zh]);
+        patterns.set(vocabulary, t);
+    }
+    return t;
+}
 
 /** Sets the language to speak, with its words (none for English), the
  *  catalogue's, and the words an infobox phrase is taken apart with. */
 export function speak(
     next: Lang,
     words: Record<string, string> | null,
-    catalogue?: Record<string, string> | null,
-    vocabulary?: [string, string][] | null,
+    data?: Record<string, string> | null,
+    terms?: [string, string][] | null,
 ) {
     lang = next;
     dict = words;
-    data = catalogue ? new Map(Object.entries(catalogue).map(([k, v]) => [loose(k), v])) : null;
-    terms = vocabulary
-        ? [...vocabulary]
-              .sort((a, b) => b[0].length - a[0].length)
-              .map(([en, zh]) => [new RegExp(`(^|[^A-Za-z])${en.replace(/[-\s]/g, '[-\\s]')}(s|es)?(?![A-Za-z])`, 'gi'), zh])
-        : null;
+    catalogue = data ?? null;
+    vocabulary = terms ?? null;
 }
 
 /** An infobox phrase word by word: "Serotonin 5-HT2A receptor agonist"
  *  becomes "血清素 5-HT2A 受體促效劑", and whatever has no word here stays
  *  in English. Nothing is translated unless at least one word was. */
 export function termText(raw: string): string {
-    if (lang === 'en' || !raw || !terms) return raw;
+    const terms = lang === 'en' || !raw ? null : termList();
+    if (!terms) return raw;
     // A phrase the catalogue's own words already have, whole or as a list.
-    const whole = data?.get(loose(raw));
+    const whole = dataMap()?.get(loose(raw));
     if (whole) return whole;
     let out = raw;
     let hit = false;
@@ -95,11 +117,12 @@ export function termText(raw: string): string {
  *  list ("Stimulants, Nootropic"), or a span of time. What has no
  *  正體中文 stays as its source wrote it. */
 export function dataText(raw: string): string {
-    if (lang === 'en' || !raw || !data) return raw;
+    const data = lang === 'en' || !raw ? null : dataMap();
+    if (!data) return raw;
     const whole = data.get(loose(raw));
     if (whole) return whole;
     if (/[,;]/.test(raw)) {
-        const out = raw.split(/\s*[,;]\s*/).filter(Boolean).map(p => data!.get(loose(p)));
+        const out = raw.split(/\s*[,;]\s*/).filter(Boolean).map(p => data.get(loose(p)));
         if (out.every(Boolean)) return out.join('、');
     }
     return /\d/.test(raw) ? spanText(raw) : raw;
@@ -109,8 +132,8 @@ export function dataText(raw: string): string {
  *  its words have none: for a passage written by hand in English (a
  *  summary), which mustn't be taken apart a phrase at a time. */
 export function dataWhole(raw: string): string {
-    if (lang === 'en' || !raw || !data) return '';
-    return data.get(loose(raw)) ?? '';
+    if (lang === 'en' || !raw) return '';
+    return dataMap()?.get(loose(raw)) ?? '';
 }
 
 export const currentLang = () => lang;

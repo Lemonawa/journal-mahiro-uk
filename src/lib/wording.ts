@@ -16,6 +16,15 @@ export function onSchedule(d: { category?: string; psychoactiveClass?: string })
     );
 }
 
+/** Whether it's a medicine taken every day, so its next dose can be due while
+ *  the last may still be at work. The antipsychotics and antidepressants the
+ *  catalogue files elsewhere (quetiapine, mirtazapine, haloperidol) are too,
+ *  though their curves are spoken of as felt. Not tianeptine, which is an
+ *  opioid as well. */
+export function takenDaily(d: { category?: string; psychoactiveClass?: string }) {
+    return onSchedule(d) || (d.category !== 'Opioid' && /antipsychotic|antidepressant/i.test(d.psychoactiveClass ?? ''));
+}
+
 /** Things that are only taken up by the body, with nothing to feel or
  *  to dose against: their curve is absorption. Tea and Monster are not
  *  here: their caffeine is felt. */

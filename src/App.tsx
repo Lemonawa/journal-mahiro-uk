@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import PixelTree from './components/PixelTree';
 import { PixelCatProvider } from './contexts/PixelCatContext';
 import { cameBack, entryKey, go, useRoute, type Route } from './lib/router';
 import { useIndex } from './lib/useIndex';
-import { useLang } from './lib/lang';
+import { useSpoken } from './lib/lang';
 import { useSiteAddressShown } from './lib/site-address';
 import Sidebar from './components/Sidebar';
 import BottomNav from './components/BottomNav';
@@ -86,7 +86,6 @@ function AppContent() {
     const route = useRoute();
     const { index, byId, failed } = useIndex();
     const tab = tabOf(route);
-    const intro = useOnboarding();
     const scroller = useRef<HTMLDivElement>(null);
     const split = useSplit();
     const look = useJournalLook();
@@ -226,9 +225,9 @@ function AppContent() {
                         ) : route.page === 'browse' ? (
                             <Browse index={index} />
                         ) : route.page === 'now' ? (
-                            <Now byId={byId} />
+                            <Now index={index} byId={byId} />
                         ) : route.page === 'watch' ? (
-                            <Watch id={route.id} byId={byId} />
+                            <Watch id={route.id} index={index} byId={byId} />
                         ) : route.page === 'log' ? (
                             <LogFromAddress route={route} index={index} byId={byId} />
                         ) : route.page === 'journal' ? (
@@ -245,22 +244,48 @@ function AppContent() {
 
                 <BottomNav tabs={navItems} activeTab={tab} onSelect={select} pageKey={key} />
             </div>
-            {/* Never over the emergency page: whoever opens that first has no
-                time for an introduction. It waits for the next page. Nor over
-                a night someone shared, opened by a person who came to watch. */}
-            {intro && route.page !== 'emergency' && route.page !== 'watch' && <Onboarding />}
             {/* The site updated under this page: reloaded before it's used on. */}
             <UpdatePrompt />
         </div>
     );
 }
 
+/** The introduction, over whatever page is open. Never over the emergency
+ *  page: whoever opens that first has no time for one. It waits for the next
+ *  page. Nor over a night someone shared, opened by a person who came to
+ *  watch. It isn't keyed by the language as the pages are: it's where the
+ *  language is chosen, and rebuilt under the finger it lost the tick being
+ *  drawn. */
+function Intro() {
+    useSpoken();
+    const { page } = useRoute();
+    const intro = useOnboarding();
+    return intro && page !== 'emergency' && page !== 'watch' ? <Onboarding /> : null;
+}
+
+/** The language the pages are drawn in, a moment behind the one spoken.
+ *  Changing it draws every page again in its words, a whole page's work, so
+ *  whatever was tapped answers first. Under the introduction nobody sees the
+ *  pages: they wait until its tick has been drawn, or it's closed. */
+function usePagesLang() {
+    const spoken = useSpoken();
+    const intro = useOnboarding();
+    const [lang, setLang] = useState(spoken);
+    useEffect(() => {
+        const t = setTimeout(() => startTransition(() => setLang(spoken)), intro ? 600 : 0);
+        return () => clearTimeout(t);
+    }, [spoken, intro]);
+    return lang;
+}
+
 export default function App() {
-    // Keyed by the language: changing it draws every page again, in its words.
-    const { lang } = useLang();
+    const lang = usePagesLang();
+    // Kept as they are until that language changes, and keyed by it.
+    const pages = useMemo(() => <AppContent key={lang} />, [lang]);
     return (
         <PixelCatProvider>
-            <AppContent key={lang} />
+            {pages}
+            <Intro />
         </PixelCatProvider>
     );
 }

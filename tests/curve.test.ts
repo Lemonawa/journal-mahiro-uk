@@ -1,9 +1,11 @@
-import './setup';
+import { data } from './setup';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chartTop, clipPieces, clockTimes, curvePieces, levelAt, loadKindOf, loads, nightSpan, stackPieces, stackTop, type CurveDose } from '../src/lib/curve';
-import { yOnPieces } from '../src/components/scrub';
-import { halfLifeCourse } from '../src/lib/time';
+import { readdirSync } from 'node:fs';
+import { chartTop, clipPieces, clockTimes, curvePieces, lasting, levelAt, loadKindOf, loads, nightSpan, shaded, stackLatest, stackPieces, stackShade, stackTop, type CurveDose } from '../src/lib/curve';
+import { yOnPieces, type Piece } from '../src/components/scrub';
+import { courseOf, halfLifeCourse, latestOf } from '../src/lib/time';
+import type { Detail } from '../src/lib/data';
 
 /* The shape of a night, as the session chart and the night's picture both
    draw it (lib/curve.ts). */
@@ -12,6 +14,9 @@ const MIN = 60_000;
 const t0 = new Date('2026-11-21T21:10:00').getTime();
 const course = { firstEffects: 30, peakStart: 75, peakEnd: 180, over: 300 };
 const dose = (at: number, over: Partial<CurveDose> = {}): CurveDose => ({ time: at, course, strength: 1, ...over });
+
+/** Oxycodone's: "4–8 h" in all, its peak over by 4 h 30 min at the latest, its curve landing at 4 h 20 min. */
+const oxycodone = { firstEffects: 20, peakStart: 110, peakEnd: 200, over: 260, latest: 480, peakLatest: 270, afterEnd: null, total: null, spans: {} };
 
 test('a night runs from a quarter of an hour before its first dose to a little after its last curve', () => {
     const { first, start, end } = nightSpan([dose(t0), dose(t0 + 60 * MIN)], null);
@@ -83,6 +88,157 @@ test('doses of one thing are where the furthest along of them is', async () => {
     assert.equal(stackStage([a, b], t0 + 30 * MIN), 'peak');
     assert.equal(stackStage([a, b], t0 - MIN), 'none');
     assert.equal(stackStage([a, b], t0 + 200 * MIN), 'over');
+});
+
+test('between its curve landing and the longest its source gives, a dose may still be active', async () => {
+    const { stackEnd, stackLatest, stackStage, stageOf } = await import('../src/lib/curve');
+    assert.equal(stageOf(oxycodone, 259), 'wearing off');
+    assert.equal(stageOf(oxycodone, 260), 'may still be active');
+    assert.equal(stageOf(oxycodone, 479), 'may still be active');
+    assert.equal(stageOf(oxycodone, 480), 'over');
+    // With nothing longer given, it's over where its curve lands.
+    assert.equal(stageOf({ ...oxycodone, latest: undefined }, 260), 'over');
+    // Two of them: over once both are, and what's still on its way comes first.
+    const two = [dose(t0, { course: oxycodone }), dose(t0 + 180 * MIN, { course: oxycodone })];
+    assert.equal(stackEnd(two), t0 + 440 * MIN);
+    assert.equal(stackLatest(two), t0 + 660 * MIN);
+    assert.equal(stackStage(two, t0 + 300 * MIN), 'peak');
+    assert.equal(stackStage(two, t0 + 430 * MIN), 'wearing off');
+    assert.equal(stackStage(two, t0 + 500 * MIN), 'may still be active');
+    assert.equal(stackStage(two, t0 + 660 * MIN), 'over');
+    assert.equal(stackLatest([dose(t0, { course: null })]), null);
+});
+
+const long = [dose(t0, { course: { ...course, latest: 900, afterEnd: null, total: null, spans: {} } })];
+
+test('with the shade turned on, the chart is as long as the latest any of it can last, whatever the time is now', () => {
+    const { start, end } = nightSpan(long, null, true);
+    const latest = t0 + 900 * MIN;
+    assert.equal(end, latest + (latest - start) * 0.06);
+    // It doesn't creep along with the clock while the dose may not be over.
+    for (const m of [10, 300, 600, 899]) assert.equal(nightSpan(long, t0 + m * MIN, true).end, end);
+    // One in the body for days still stops at a day and a half.
+    const days = nightSpan([dose(t0, { course: { ...oxycodone, latest: 5760 } })], null, true);
+    assert.equal(days.end, days.start + 36 * 60 * MIN);
+});
+
+test('without the shade, the chart ends a little after its curve, however long the dose can last', () => {
+    const plain = [dose(t0)];
+    assert.deepEqual(nightSpan(long, null), nightSpan(plain, null));
+    for (const m of [10, 150, 299]) assert.deepEqual(nightSpan(long, t0 + m * MIN), nightSpan(plain, t0 + m * MIN));
+    // Now stays on it for as long as the dose may still be at work.
+    for (const m of [400, 600, 899]) assert.equal(nightSpan(long, t0 + m * MIN).end, t0 + (m + 20) * MIN);
+});
+
+/** The points of an outline, corner by corner. */
+const corners = (ps: Piece[]) => ps.map(p => ('line' in p ? p.line[0] : p.cubic[0]));
+/** How high an outline of straight lines stands over t: its top edge is walked first. */
+const topAt = (ps: Piece[], t: number) => yOnPieces(ps, t);
+
+test('after the curve, the shade reaches from the end of its peak to the longest its source gives', () => {
+    const at = (m: number) => t0 + m * MIN;
+    const d = dose(t0, { course: oxycodone });
+    const h = 1 / 1.15;
+    const shade = stackShade([d], t => t, l => l);
+    // Out along the top to the latest its peak can end, down to the latest, and back along the baseline to the curve.
+    assert.deepEqual(corners(shade), [[at(200), h], [at(270), h], [at(480), 0], [at(480), 0], [at(260), 0]]);
+    // It closes on itself, along the curve's own fall.
+    const back = shade[4];
+    const fall = curvePieces(d, t => t, l => l)[3];
+    assert.ok('cubic' in back && 'cubic' in fall);
+    assert.deepEqual([...back.cubic].reverse(), fall.cubic);
+    // Cut off at the chart's edge, with the curve or after it, it ends upright there.
+    for (const m of [230, 400]) {
+        const cut = stackShade([d], t => t, l => l, at(m));
+        const xs = cut.flatMap(p => ('line' in p ? p.line : p.cubic).map(q => q[0]));
+        assert.ok(Math.max(...xs) <= at(m) + 1, `${m} min`);
+        const first = corners(cut)[0];
+        const end = cut[cut.length - 1];
+        assert.deepEqual('cubic' in end && end.cubic[3], first);
+        // Down to the curve, or to the baseline once the curve has ended.
+        const [top, foot] = corners(cut).slice(-3);
+        assert.ok(Math.abs(top[0] - at(m)) < 1 && Math.abs(foot[0] - at(m)) < 1 && top[1] > 0.1, `${m} min: upright`);
+        assert.ok(Math.abs(foot[1] - levelAt(d, at(m))) < 0.001, `${m} min: its foot`);
+    }
+    assert.deepEqual(stackShade([d], t => t, l => l, at(150)), []);
+    // The curve is the same with it as without.
+    assert.deepEqual(stackPieces([d], t => t, l => l), curvePieces({ ...d, course: { ...oxycodone, latest: undefined, peakLatest: undefined } }, t => t, l => l));
+});
+
+test('there is no shade where the source gives nothing longer, or only a half-life', () => {
+    assert.deepEqual(stackShade([dose(t0)], t => t, l => l), []);
+    assert.deepEqual(stackShade([dose(t0, { course: null })], t => t, l => l), []);
+    const daily = halfLifeCourse({ halfLife: '22–36 h' })!;
+    assert.ok(latestOf(daily) > daily.over);
+    assert.deepEqual(stackShade([dose(t0, { course: daily })], t => t, l => l), []);
+    assert.deepEqual(stackShade([dose(t0), dose(t0 + 60 * MIN)], t => t, l => l), []);
+});
+
+test('two doses of one thing have one shade, as long as the longer and no taller than their curve', () => {
+    const two = [dose(t0, { course: oxycodone, group: 'oxycodone' }), dose(t0 + 120 * MIN, { course: oxycodone, group: 'oxycodone', strength: 0.6 })];
+    const shade = stackShade(two, t => t, l => l);
+    const xs = corners(shade).map(p => p[0]);
+    // It begins where the first one's curve starts down, at 3 h 20 min.
+    assert.ok(Math.abs(Math.min(...xs) - (t0 + 200 * MIN)) < 5 * MIN);
+    assert.equal(Math.max(...xs), stackLatest(two));
+    const top = stackTop(two);
+    for (let m = 205; m < 600; m += 5) {
+        const t = t0 + m * MIN;
+        const curve = two.reduce((s, d) => s + levelAt(d, t), 0);
+        const l = topAt(shade, t)!;
+        assert.ok(l >= curve - 0.02 && l <= top + 0.001, `${m} min: ${l} over ${curve}, under ${top}`);
+    }
+    // It closes on itself, back along their curve.
+    const back = corners(shade).slice(-100);
+    for (const [k, [t, l]] of back.entries()) {
+        assert.ok(!k || t < back[k - 1][0]);
+        assert.ok(Math.abs(l - two.reduce((s, d) => s + levelAt(d, t), 0)) < 0.001);
+    }
+    // One with nothing longer given doesn't take the other's away.
+    assert.ok(stackShade([dose(t0), dose(t0 + 60 * MIN, { course: oxycodone })], t => t, l => l).length > 0);
+    // Stopped at the chart's edge like the curve is, and straight down there.
+    const cut = t0 + 420 * MIN;
+    const stopped = corners(stackShade(two, t => t, l => l, cut));
+    assert.equal(Math.max(...stopped.map(p => p[0])), cut);
+    const k = stopped.findIndex(p => p[0] === cut);
+    assert.ok(stopped[k][1] > 0.3);
+    assert.deepEqual(stopped[k + 1], [cut, 0]);
+});
+
+test('a chart that stops before the curves come down has no shade, and says so', () => {
+    const one = dose(t0, { course: oxycodone, group: 'oxycodone' });
+    const two = [one, { ...one, time: t0 + 60 * MIN }];
+    for (const ds of [[one], two]) {
+        // Its peak runs to 3 h 20 min.
+        for (const m of [100, 150, 200]) {
+            assert.equal(shaded(ds, t0 + m * MIN), false, `${ds.length}, ${m} min`);
+            assert.deepEqual(stackShade(ds, t => t, l => l, t0 + m * MIN), [], `${ds.length}, ${m} min`);
+        }
+        assert.ok(shaded(ds, t0 + 230 * MIN) && stackShade(ds, t => t, l => l, t0 + 230 * MIN).length > 0);
+        assert.ok(shaded(ds));
+    }
+    assert.equal(shaded([dose(t0), dose(t0, { course: null })]), false);
+});
+
+test('no drug in the catalogue lasting as long as it can is ever below its own curve', () => {
+    let n = 0;
+    for (const f of readdirSync(`${__ROOT__}/public/data/substances`).filter(f => f.endsWith('.json'))) {
+        const { id, durationRows } = data<Detail>(`substances/${f}`);
+        for (const r of durationRows) {
+            const c = courseOf(r);
+            if (!c) continue;
+            const d = dose(t0, { course: c });
+            const late = lasting(d);
+            if (c.fromHalfLife) assert.equal(late, d);
+            else n++;
+            const end = t0 + latestOf(c) * MIN;
+            for (let k = 1; k < 40; k++) {
+                const t = t0 + ((end - t0) * k) / 40;
+                assert.ok(levelAt(late, t) >= levelAt(d, t) - 1e-6, `${id}, ${r.roa}, ${Math.round((t - t0) / MIN)} min`);
+            }
+        }
+    }
+    assert.ok(n > 1000);
 });
 
 test('two different depressants at work together have a load; one alone, or a psychedelic pair, has none', async () => {

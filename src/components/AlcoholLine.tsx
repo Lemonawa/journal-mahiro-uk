@@ -1,13 +1,15 @@
 import type { Session } from '../lib/journal';
 import { alcoholGrams, bloodAlcohol, bloodAlcoholAt, formatBac } from '../lib/alcohol';
+import { SOMEONE_KG } from '../lib/advice';
 import { formatWeight, useWeight } from '../lib/store';
+import { clockBy } from '../lib/time';
 import { Link } from './Link';
 import { tr } from '../lib/i18n';
 
 /* Under a session with alcohol in it: how high blood alcohol went, roughly,
    from the body weight in Settings; where it is now while the session is
    on; and about when it's back to nothing. With no weight set, how to get
-   one. */
+   one, and whose weight says how long it lasts until then. */
 
 const clock = (t: number) => {
     const d = new Date(t);
@@ -26,7 +28,7 @@ export function AlcoholLine({ s, now }: { s: Session; now: number }) {
                 <Link to={{ page: 'settings', sub: 'weight' }} className="text-[var(--accent-ink)] no-underline">
                     {tr('Set your body weight')}
                 </Link>
-                {tr(' to see roughly how high blood alcohol went.')}
+                {tr(' to see roughly how high blood alcohol went. Until then, how long it lasts is worked out for {0}; for someone lighter it can last longer.', { 0: formatWeight(SOMEONE_KG, weight.unit) })}
             </p>
         );
 
@@ -40,7 +42,7 @@ export function AlcoholLine({ s, now }: { s: Session; now: number }) {
             <p className="text-[var(--text)]">
                 {tr('Blood alcohol, roughly: at most {0}, around {1}', { 0: formatBac(est.peak), 1: clock(est.peakAt) })}
                 {nowRange ? tr(', and {0} now. ', { 0: formatBac(nowRange) }) : tr('. ')}
-                {est.clearAt > t ? tr('Back to zero by about {0}.', { 0: clock(est.clearAt) }) : ''}
+                {est.clearAt > t ? tr('Back to zero by about {0}.', { 0: clockBy(est.clearAt, t) }) : ''}
             </p>
             <p className="text-xs">
                 {tr('Estimated with the Widmark formula, using {0}. Food, sex and how fast you drink all affect it, and it can’t tell you whether you’re safe to drive.', { 0: formatWeight(weight.kg, weight.unit) })}

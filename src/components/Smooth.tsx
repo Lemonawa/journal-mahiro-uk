@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { reducedMotion } from '../lib/spring';
+import { reducedMotion, springMs } from '../lib/spring';
 
 /* A box whose height follows its content on the spring (--ease-spring),
    rather than jumping: a list swapped for a calendar, search results that
@@ -32,8 +32,7 @@ export default function Smooth({ className = '', children }: { className?: strin
             last.current = to;
             if (from === null || Math.abs(to - from) < 1 || reducedMotion() || !o.animate) return;
             moving.current?.cancel();
-            const ms = parseFloat(cssVar('--duration-spring', '560ms')) || 560;
-            const a = o.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: ms, easing: cssVar('--ease-spring', 'ease-out') });
+            const a = o.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: springMs(), easing: cssVar('--ease-spring', 'ease-out') });
             o.style.overflow = 'clip';
             moving.current = a;
             const done = () => {

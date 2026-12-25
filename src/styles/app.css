@@ -298,6 +298,11 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+/* The time it may still be going on, after the line has come down. */
+.tl-late {
+  fill: var(--chart-line);
+  fill-opacity: 0.08;
+}
 .tl-tail {
   fill: none;
   stroke: var(--chart-line);
@@ -642,12 +647,50 @@ input[type='search']::-webkit-search-cancel-button {
 
 /* A band's colour, as a dot at the head of its row. */
 
+/* An empty journal's line (components/CurveDrift.tsx): it comes from nowhere
+   at one side and goes nowhere at the other. */
+.curve-drift {
+  display: block;
+  width: min(100%, 26rem);
+  height: 7.5rem;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 24%, #000 76%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 24%, #000 76%, transparent);
+}
+
+/* The search field's line while it's a curve (components/CurveLine.tsx), as
+   thick and as dark as the ink stroke it takes over from (--ink-run). */
+.curve-line {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  width: 100%;
+  height: 28px;
+  pointer-events: none;
+}
+[dir='rtl'] .curve-line {
+  transform: scaleX(-1);
+}
+.curve-line path {
+  fill: none;
+  stroke: var(--ink-run-color);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+/* Its words once more, unseen, to find where they end. Never wider than the
+   field, so that a long one can't widen the page. The size it's given already
+   has in it the text size chosen in an iPhone's Safari, which isn't to be
+   applied a second time. */
+.curve-words {
+  position: absolute;
+  max-width: 100%;
+  overflow: hidden;
+  visibility: hidden;
+  -webkit-text-size-adjust: 100%;
+  white-space: pre;
+}
+
 /* ── the intro (pages/Onboarding.tsx) ─────────────────────────────────── */
 
-/* Molecules round the logo, standing still at their own tilt. */
-.ob-float {
-  transform: rotate(var(--r0, -4deg));
-}
 @keyframes ob-pop {
   from {
     opacity: 0;

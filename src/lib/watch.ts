@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { nightOf } from './advice';
-import { getJournal, onLocalChange, type Ingestion } from './journal';
+import { getJournal, onLocalChange, sessionsOf, type Ingestion } from './journal';
 import { b64url, pack, unb64url, unpack } from './keys';
 import { kv } from './kv';
 import { getPerson, medicinesOf, onPersonChange } from './person';
@@ -45,6 +45,9 @@ export interface Share {
      *  what a share made before this was chosen means), or every dose of the
      *  last 24 hours as well. */
     scope?: ShareScope;
+    /** The session it was started from, by its id: what's shared for as long
+     *  as no newer one has begun, however long ago its last dose was. */
+    session?: string;
     /** Also send the body weight, and the medicines taken every day. Off
      *  unless chosen, as is a share made before these were asked. */
     withWeight?: boolean;
@@ -69,7 +72,8 @@ export interface Watched {
     every: number;
     checked: number;
     expires: number;
-    doses: Pick<Ingestion, 'id' | 'substance' | 'name' | 'route' | 'dose' | 'unit' | 'estimate' | 'time'>[];
+    /** With `end` and `stomach`, where a dose has them: it lasts longer for them, and the watcher's page has to say so too. */
+    doses: Pick<Ingestion, 'id' | 'substance' | 'name' | 'route' | 'dose' | 'unit' | 'estimate' | 'time' | 'end' | 'stomach'>[];
     medicines: { id: string; name: string }[];
     weightKg?: number;
 }
@@ -137,14 +141,19 @@ export const shareLink = (s: Share) => `${window.location.origin}/watch/${s.id}#
 /** When the next check-in is due, or null when none is asked for. */
 export const dueAt = (s: Pick<Share, 'every' | 'checked'>) => (s.every > 0 ? s.checked + s.every * 60_000 : null);
 
-/** What is shared: the session a dose taken now would belong to, and only
- *  that unless the sharer chose the whole day: then anything else from the
- *  last 24 hours too (yesterday's water, a daily medicine's dose). */
-function snapshot(s: Share): Watched {
+/** What is shared: the session it was started from, or once a newer one has
+ *  begun, the one a dose taken now would belong to. A dose taken now wouldn't
+ *  belong to one whose last was twelve hours ago, but that one can still be
+ *  going on, and its watcher shouldn't be left with an empty page. Only that
+ *  session, unless the sharer chose the whole day: then anything else from
+ *  the last 24 hours too (yesterday's water, a daily medicine's dose). */
+export function snapshot(s: Share): Watched {
     const now = Date.now();
     const all = getJournal().ingestions;
     const night = new Map<string, Ingestion>();
-    for (const i of nightOf(all, now)) night.set(i.id, i);
+    const begun = sessionsOf(all).find(x => x.start <= now);
+    const its = !!begun && begun.ingestions.some(i => i.id === s.session);
+    for (const i of its ? begun.ingestions : nightOf(all, now)) night.set(i.id, i);
     if (s.scope === 'day') for (const i of all) if (now - i.time < 24 * HOUR && i.time <= now + HOUR) night.set(i.id, i);
     const weight = getWeight();
     return {
@@ -156,7 +165,18 @@ function snapshot(s: Share): Watched {
         expires: s.expires,
         doses: [...night.values()]
             .sort((a, b) => a.time - b.time)
-            .map(({ id, substance, name, route, dose, unit, estimate, time }) => ({ id, substance, name, route, dose, unit, estimate, time })),
+            .map(({ id, substance, name, route, dose, unit, estimate, time, end, stomach }) => ({
+                id,
+                substance,
+                name,
+                route,
+                dose,
+                unit,
+                estimate,
+                time,
+                ...(end ? { end } : {}),
+                ...(stomach ? { stomach } : {}),
+            })),
         medicines: s.withMedicines ? medicinesOf(getPerson()) : [],
         ...(s.withWeight && weight?.kg ? { weightKg: weight.kg } : {}),
     };
@@ -194,7 +214,7 @@ async function call(path: string, init: { method?: string; body?: unknown; token
  *  `every` minutes (0: never). The id and the keys are made here, so the
  *  link is ready at once and can be handed over in the same tap, while the
  *  copy goes to the server behind it (pushShare, until it gets there). */
-export function startShare(opts: { hours: number; every: number } & ShareWhat): Share {
+export function startShare(opts: { hours: number; every: number; session?: string } & ShareWhat): Share {
     const now = Date.now();
     const s: Share = {
         id: b64url(random(16)),
@@ -203,6 +223,7 @@ export function startShare(opts: { hours: number; every: number } & ShareWhat): 
         expires: now + opts.hours * HOUR,
         every: opts.every,
         scope: opts.scope ?? 'session',
+        session: opts.session,
         withWeight: !!opts.withWeight,
         withMedicines: !!opts.withMedicines,
         checked: now,

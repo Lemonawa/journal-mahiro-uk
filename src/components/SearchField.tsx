@@ -1,5 +1,7 @@
 import { forwardRef, type KeyboardEvent } from 'react';
+import CurveLine from './CurveLine';
 import { Close, Search } from './icons';
+import type { Curve } from '../lib/data';
 import { tr } from '../lib/i18n';
 
 interface Props {
@@ -12,12 +14,15 @@ interface Props {
     listId?: string;
     activeId?: string;
     autoFocus?: boolean;
+    /** The curve its line takes beside the words (CurveLine), null while
+     *  there's none to take. Not given, the line stays a line. */
+    curve?: Curve | null;
 }
 
 /** The search field, drawn as every Oyama field is: a line, inked from the
  *  left while it has the cursor. */
 export const SearchField = forwardRef<HTMLInputElement, Props>(function SearchField(
-    { value, onChange, placeholder, label, onKeyDown, listId, activeId, autoFocus },
+    { value, onChange, placeholder, label, onKeyDown, listId, activeId, autoFocus, curve },
     ref,
 ) {
     return (
@@ -49,6 +54,7 @@ export const SearchField = forwardRef<HTMLInputElement, Props>(function SearchFi
                     onKeyDown?.(e);
                 }}
             />
+            {curve !== undefined && <CurveLine text={value} curve={curve} />}
             {value && (
                 <button
                     type="button"

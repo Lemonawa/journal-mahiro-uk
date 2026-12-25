@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadCombos, loadDetail, search, type ComboMatrix, type Detail, type DoseRow, type IndexEntry, convertAmount, doseText as amountText, fmtAmount, fmtDose, isPerKg, nameOf, unitText } from '../lib/data';
 import { SESSION_GAP, STOMACHS, namesOf, sessionsOf, useJournal, type Ingestion, type Prefill, type Stomach } from '../lib/journal';
 import { RANK, VERDICT, checkPair, type PairResult } from '../lib/mix';
-import { STOMACH_DELAY, courseForDose, formatMinutes } from '../lib/time';
+import { STOMACH_DELAY, clockBy, courseForDose, formatMinutes, latestOf } from '../lib/time';
+import { takenDaily, wordingOf } from '../lib/wording';
 import { useDetail } from '../lib/useIndex';
 import LevelRail from './LevelRail';
 import { cnHidesDose } from '../lib/cnControlled';
@@ -23,7 +24,7 @@ import { dateLocale, phraseList, tr } from '../lib/i18n';
 import { RouteName } from './RouteName';
 import { ClockDial } from './ClockDial';
 import { headerAction, headerActionAccent } from './PageHeader';
-import { LINGER_DAYS, PARACETAMOL, PARACETAMOL_DAY_MG, PARACETAMOL_SOURCE, lastNightOf, lastTime, lingering, nightTotal, paracetamolMg, sessionOver } from '../lib/advice';
+import { LINGER_DAYS, PARACETAMOL, PARACETAMOL_DAY_MG, PARACETAMOL_SOURCE, lastNightOf, lastTaken, lastTime, lingering, nightTotal, paracetamolMg, sessionEnd } from '../lib/advice';
 import { medicinesOf, productsOf, usePerson } from '../lib/person';
 import { knownWhat, searchKnownProducts } from '../lib/products';
 import { LastTimeNote, gramsText } from './JournalNotes';
@@ -276,7 +277,7 @@ export function IngestionForm({
     // it always asks whether this starts a new one instead, on by default
     // (off when added from inside that session), ended or not, and says so on the dose (`fresh`, lib/journal.ts). Asked
     // again when the dose is edited, so one logged into the old session can
-    // be moved out. Whether that one is over (sessionOver) only changes the
+    // be moved out. Whether that one is over (sessionEnd) only changes the
     // words under the switch, once the durations it needs are in.
     const [dialOpen, setDialOpen] = useState(false);
     const [fresh, setFresh] = useState(editing ? !!editing.fresh : !joinByDefault);
@@ -288,8 +289,10 @@ export function IngestionForm({
     }, [editing?.id, data.ingestions, time]);
     const joinsOver = useMemo(() => {
         if (!joins) return false;
-        if (joins.ingestions.some(i => time - i.time < DAY && byId.has(i.substance) && !others[i.substance])) return false;
-        return sessionOver(joins, others, time);
+        if (joins.ingestions.some(i => time - i.time < DAY && !courseForDose(others[i.substance]?.durationRows, i))) return false;
+        // A level worked out from a half-life lets go of its session after 12
+        // hours, still in the body: it isn't called over until it's gone.
+        return time >= sessionEnd(joins, others, Infinity);
     }, [joins, time, byId, others]);
     const joinsName = joins
         ? data.meta?.[joins.id]?.title ||
@@ -337,24 +340,36 @@ export function IngestionForm({
                 link: { label: PARACETAMOL_SOURCE.name, href: PARACETAMOL_SOURCE.href },
             });
         if (!entry) return out;
-        // The same substance again.
-        const same = recent.filter(i => i.substance === entry.id && i.time <= time).sort((a, b) => b.time - a.time)[0];
-        if (same) {
-            const ago = Math.max(1, Math.round((time - same.time) / 60000));
-            // By the route it was taken; if that isn't documented, the longest
-            // any route lasts, and the warning says so.
-            const c = courseForDose(detail?.durationRows, same);
-            const still = c && ago < c.course.over;
-            const amount = same.dose != null ? ` (${amountText(same)})` : '';
-            out.push({
-                key: 'redose',
-                tone: 'warning',
-                text: still
-                    ? c!.exact
-                        ? tr('You took {0}{1} {2} ago. It usually lasts {3}, so another dose adds to what’s still active.', { 0: nameOf(entry), 1: amount, 2: formatMinutes(ago), 3: formatMinutes(c!.course.over) })
-                        : tr('You took {0}{1} {2} ago. There’s no data on how long it lasts by this route; by other routes, up to {3}. Another dose may add to what’s still active.', { 0: nameOf(entry), 1: amount, 2: formatMinutes(ago), 3: formatMinutes(c!.course.over) })
-                    : tr('You took {0}{1} {2} ago.', { 0: nameOf(entry), 1: amount, 2: formatMinutes(ago) }),
-            });
+        // The same substance again. By the route it was taken; if that isn't
+        // documented, the longest any route lasts, and the warning says so.
+        const again = lastTaken(data.ingestions.filter(i => i.id !== editing?.id && i.time <= time), entry.id, detail, time);
+        const same = again?.dose;
+        const c = again?.course;
+        const ago = same ? Math.max(1, Math.round((time - same.time) / 60000)) : 0;
+        const longest = c ? latestOf(c) : 0;
+        const level = wordingOf(detail ?? undefined) === 'level';
+        // Taken every day, for what it is or because it's on this person's own
+        // list. Never alcohol: nobody is given an interval to drink at, and what
+        // may still be in the blood matters more.
+        const daily = takenDaily(detail ?? {}) || (entry.id !== 'alcohol' && meds.some(m => m.id === entry.id));
+        // One from the last day, or felt for longer than that and not over yet.
+        if (again && same && (time - same.time <= DAY || (ago < longest && !level && !c?.fromHalfLife))) {
+            const took = { 0: nameOf(entry), 1: same.dose != null ? ` (${amountText(same)})` : '', 2: formatMinutes(ago) };
+            const say = () => {
+                if (!c || ago >= longest) return tr('You took {0}{1} {2} ago.', took);
+                // Taken on a schedule, the next one is due while this one still works;
+                // anything else taken every day, once this one has usually ended.
+                if (level || (daily && ago >= c.over)) return tr('You took {0}{1} {2} ago. Take the next dose at the interval you were given: taken early, doses add up.', took);
+                // Many of these are taken every day too.
+                if (c.fromHalfLife) return tr('You took {0}{1} {2} ago. By its half-life, some may still be in your body: taken early, doses add up.', took);
+                // From every drink of the session, not just the last.
+                if (again.byBlood) return tr('You took {0}{1} {2} ago. There may still be alcohol in your blood until around {3}, so another drink adds to it.', { ...took, 3: clockBy(same.time + longest * 60_000, time) });
+                const lasts = { ...took, 3: formatMinutes(longest) };
+                if (!again.exact) return tr('You took {0}{1} {2} ago. There’s no data on how long it lasts by this route; by other routes, up to {3}. Another dose may add to what’s still active.', lasts);
+                if (ago < c.over) return tr('You took {0}{1} {2} ago. It can last up to {3}, so another dose adds to what’s still active.', lasts);
+                return tr('You took {0}{1} {2} ago. It can last up to {3}, so another dose may add to what’s still active.', lasts);
+            };
+            out.push({ key: 'redose', tone: 'warning', text: say() });
         }
         // Anything else from the last day it mixes badly with.
         const seen = new Set<string>();

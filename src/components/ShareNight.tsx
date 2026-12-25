@@ -88,7 +88,7 @@ const SCOPES = [
 ] as const;
 
 /** Shares tonight, or hands the link over again if it's shared already. */
-export function shareTonight(current: Share | null, what: ShareWhat = { scope: 'session' }) {
+export function shareTonight(current: Share | null, what: ShareWhat & Pick<Share, 'session'> = { scope: 'session' }) {
     if (!current && !navigator.onLine) {
         toast(tr('Sharing needs an internet connection.'));
         return;
@@ -132,13 +132,17 @@ function ShareOptions({ value, onChange }: { value: ShareWhat; onChange: (v: Sha
     );
 }
 
-export function ShareNight(_: { byId: Map<string, IndexEntry> }) {
+/** `session`: the one whose page this is. `other`: it isn't the one that's
+ *  shared, being an older one still going on beside a newer, or one logged for
+ *  later. Nothing is offered or handed over there, but a share under way can
+ *  be stopped, or its check-ins changed. */
+export function ShareNight({ session, other = false }: { byId: Map<string, IndexEntry>; session: string; other?: boolean }) {
     const share = useShare();
     const wanted = useFeature('watch');
     const [what, setWhat] = useState<ShareWhat>({ scope: 'session', withWeight: false, withMedicines: false });
     useTick(60_000);
 
-    if (!wanted) return null;
+    if (!wanted || (other && !share)) return null;
     if (!share)
         return (
             <section className="mt-10" aria-labelledby="share-night">
@@ -149,7 +153,7 @@ export function ShareNight(_: { byId: Map<string, IndexEntry> }) {
                     {tr('A link for someone you trust. They’ll see what you log in this session, how far along each dose is, and whether you’ve checked in. It’s encrypted on this device, and the key is in the link: the server keeps a copy it can’t read for 12 hours.')}
                 </p>
                 <ShareOptions value={what} onChange={setWhat} />
-                <button type="button" className="btn-primary mt-4" onClick={() => shareTonight(null, what)}>
+                <button type="button" className="btn-primary mt-4" onClick={() => shareTonight(null, { ...what, session })}>
                     {tr('Share this session')}
                 </button>
             </section>
@@ -159,12 +163,20 @@ export function ShareNight(_: { byId: Map<string, IndexEntry> }) {
     return (
         <section className="mt-10" aria-labelledby="share-night">
             <h2 id="share-night" className="group-heading mb-1">
-                {tr('Shared until {0}', { 0: clock(share.expires) })}
+                {!other
+                    ? tr('Shared until {0}', { 0: clock(share.expires) })
+                    : share.scope === 'day'
+                      ? tr('The last 24 hours are shared until {0}', { 0: clock(share.expires) })
+                      : tr('Another session is shared until {0}', { 0: clock(share.expires) })}
             </h2>
-            <p className={`text-sm ${muted}`}>
-                {tr('Anyone with this link can see this session’s doses until then, so it’s meant only for the person watching. They’ll see updates while this site is open on your device.')}
-            </p>
-            <ShareOptions value={share} onChange={setShareWhat} />
+            {!other && (
+                <>
+                    <p className={`text-sm ${muted}`}>
+                        {tr('Anyone with this link can see this session’s doses until then, so it’s meant only for the person watching. They’ll see updates while this site is open on your device.')}
+                    </p>
+                    <ShareOptions value={share} onChange={setShareWhat} />
+                </>
+            )}
             <div className="mt-4 flex items-center justify-between gap-3">
                 <span className="text-sm text-[var(--text)]">{tr('Check-in reminders')}</span>
                 <Segmented
@@ -174,14 +186,20 @@ export function ShareNight(_: { byId: Map<string, IndexEntry> }) {
                     onChange={v => setCheckInEvery(Number(v))}
                 />
             </div>
-            <div className="mt-4 flex justify-center rounded-[var(--radius-lg)] bg-white p-4">
-                <QRCodeSVG value={link} size={176} level="M" />
-            </div>
-            <input className="input-base is-inked mt-3 w-full text-xs" readOnly value={link} aria-label={tr('The link')} onFocus={e => e.currentTarget.select()} />
+            {!other && (
+                <>
+                    <div className="mt-4 flex justify-center rounded-[var(--radius-lg)] bg-white p-4">
+                        <QRCodeSVG value={link} size={176} level="M" />
+                    </div>
+                    <input className="input-base is-inked mt-3 w-full text-xs" readOnly value={link} aria-label={tr('The link')} onFocus={e => e.currentTarget.select()} />
+                </>
+            )}
             <div className="mt-3 flex flex-wrap gap-2">
-                <button type="button" className="btn-primary btn-sm" onClick={() => shareTonight(share)}>
-                    {tr('Send again')}
-                </button>
+                {!other && (
+                    <button type="button" className="btn-primary btn-sm" onClick={() => shareTonight(share)}>
+                        {tr('Send again')}
+                    </button>
+                )}
                 <button type="button" className="btn-danger btn-sm" onClick={() => void stopShare()}>
                     {tr('Stop sharing')}
                 </button>

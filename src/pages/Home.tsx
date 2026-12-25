@@ -1,6 +1,6 @@
 import Smooth from '../components/Smooth';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { search, type IndexEntry, nameOf } from '../lib/data';
+import { loadCurves, search, type Curve, type IndexEntry, nameOf } from '../lib/data';
 import { go, useOpenedFromLink } from '../lib/router';
 import { isHrtSearch } from '../lib/eggs';
 import { HrtEgg } from '../components/HrtEgg';
@@ -70,6 +70,16 @@ export function Home({ index, byId }: { index: IndexEntry[] | null; byId: Map<st
         setLimit(20);
     }, [q]);
 
+    // The curves the field's line takes, one for each page that opens on one.
+    // All of them at once, as the index comes: asking for the marked one's
+    // page as a name is typed would say which it is.
+    const [curves, setCurves] = useState<Record<string, Curve>>({});
+    useEffect(() => {
+        loadCurves().then(setCurves, () => {});
+    }, []);
+    // Not over a search that may come from someone in trouble.
+    const marked = care || help ? undefined : hits[active]?.entry.id;
+
     // "/" or ⌘K puts the cursor in the field from anywhere on the page.
     useEffect(() => {
         const on = (e: KeyboardEvent) => {
@@ -117,6 +127,7 @@ export function Home({ index, byId }: { index: IndexEntry[] | null; byId: Map<st
                     activeId={hits[active] ? `hit-${hits[active].entry.id}` : undefined}
                     onKeyDown={e => listKeys(e, Math.min(hits.length, limit), active, setActive, pick)}
                     autoFocus={!('ontouchstart' in window)}
+                    curve={(marked && curves[marked]) || null}
                 />
 
                 {help && (

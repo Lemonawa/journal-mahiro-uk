@@ -3,7 +3,8 @@
 
    What it keeps on the device:
      the page itself, with every script and stylesheet the build made;
-     the search index and the mix table, so search and the mix checker work;
+     the search index, the curves its field draws and the mix table, so
+       search and the mix checker work;
      each substance as it's opened (src/lib/offline.ts adds the ones saved,
        logged or looked at lately, opened here or not);
      pictures and icons as they're shown.
@@ -90,7 +91,7 @@ self.addEventListener('install', event => {
             // Search and the mix checker. Wanted, but the install doesn't wait
             // on them failing: they're kept the next time they're asked for.
             const data = await caches.open(DATA);
-            await Promise.all(['/data/index.json', '/data/combos.json'].map(url => data.add(url).catch(() => {})));
+            await Promise.all(['/data/index.json', '/data/curves.json', '/data/combos.json'].map(url => data.add(url).catch(() => {})));
             await self.skipWaiting();
         })(),
     );

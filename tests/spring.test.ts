@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { SPRING_MS, easeSpring } from '../src/lib/spring';
+import { SPRING_MS, easeSpring, msOf } from '../src/lib/spring';
 
 /* What a canvas draws (SpanDots) moves with what CSS moves beside it, so the
    spring in code and the one in the tokens have to be the same. */
@@ -20,4 +20,12 @@ test('easeSpring is --ease-spring', () => {
 
 test('SPRING_MS is --duration-spring', () => {
     assert.equal(SPRING_MS, Number(css.match(/--duration-spring: (\d+)ms/)![1]));
+});
+
+/* The build writes 560ms as .56s: read as plain numbers, a box that eases to
+   its new height (Smooth) was there in half a millisecond. */
+test('a duration is read the same before and after the build minifies it', () => {
+    assert.equal(msOf(' 560ms'), 560);
+    assert.equal(msOf('.56s'), 560);
+    assert.ok(Number.isNaN(msOf('')));
 });

@@ -48,44 +48,79 @@ function pageTag(l: Lang): string {
 
 let choice: LangChoice = readChoice();
 let lang: Lang = 'en';
-let snap = `${choice}|${lang}`;
+/** The language being switched to, from the tap until its words are here;
+ *  the rest of the time, the one in use. */
+let going: Lang = 'en';
+let snap = `${choice}|${lang}|${going}`;
 const subs = new Set<() => void>();
 
-/** Each writing's words, once they've been fetched. */
-type Words = { words: Record<string, string>; catalogue: Record<string, string>; vocabulary: [string, string][] };
-const fetched: Partial<Record<'zh-Hant' | 'zh-Hans', Words>> = {};
-let spoken: Words | null = null;
-
-async function wordsFor(l: Lang): Promise<Record<string, string> | null> {
-    if (l === 'en') {
-        spoken = null;
-        return null;
-    }
-    if (!fetched[l]) {
-        const [w, c] =
-            l === 'zh-Hant'
-                ? await Promise.all([import('./zh-Hant'), import('./zh-Hant-data')])
-                : await Promise.all([import('./zh-Hans'), import('./zh-Hans-data')]);
-        fetched[l] = { words: w.default, catalogue: c.default, vocabulary: c.terms };
-    }
-    spoken = fetched[l]!;
-    return spoken.words;
+function tell() {
+    const next = `${choice}|${lang}|${going}`;
+    if (next === snap) return;
+    snap = next;
+    subs.forEach(f => f());
 }
+
+/** Each writing's words, once they've been asked for. */
+type Words = { words: Record<string, string>; catalogue: Record<string, string>; vocabulary: [string, string][] };
+const fetched: Partial<Record<Lang, Promise<Words>>> = {};
+
+function wordsFor(l: Lang): Promise<Words | null> {
+    if (l === 'en') return Promise.resolve(null);
+    return (fetched[l] ??= (
+        l === 'zh-Hant'
+            ? Promise.all([import('./zh-Hant'), import('./zh-Hant-data')])
+            : Promise.all([import('./zh-Hans'), import('./zh-Hans-data')])
+    ).then(
+        ([w, c]) => ({ words: w.default, catalogue: c.default, vocabulary: c.terms }),
+        e => {
+            // Asked for again the next time it's picked.
+            delete fetched[l];
+            throw e;
+        },
+    ));
+}
+
+/** Fetches a language's words ahead of its being picked: its row is under
+ *  the pointer or has the focus. */
+export function warmLang(l: Lang) {
+    wordsFor(l).catch(() => {});
+}
+
+/** Once what has just changed is on the screen, or soon after where nothing
+ *  is being drawn (a page out of sight). */
+const drawn = () =>
+    new Promise<void>(done => {
+        const t = setTimeout(done, 80);
+        requestAnimationFrame(() =>
+            setTimeout(() => {
+                clearTimeout(t);
+                done();
+            }),
+        );
+    });
 
 async function apply() {
     const next = choice === 'system' ? systemLang() : choice;
-    let w: Record<string, string> | null = null;
+    going = next;
+    tell();
+    let w: Words | null;
     try {
-        w = await wordsFor(next);
+        // The tick first, then every word on the page: put in one frame, the
+        // tick waited for the words.
+        [w] = await Promise.all([wordsFor(next), subs.size ? drawn() : null]);
     } catch {
         // Offline before its words were ever fetched: the page stays as it is.
-        if (next !== 'en') return;
+        if (going === next) going = lang;
+        tell();
+        return;
     }
+    // Another was picked while these were on their way: that one counts.
+    if (going !== next) return;
     lang = next;
-    speak(lang, w, spoken?.catalogue ?? null, spoken?.vocabulary ?? null);
+    speak(lang, w?.words ?? null, w?.catalogue ?? null, w?.vocabulary ?? null);
     document.documentElement.lang = pageTag(lang);
-    snap = `${choice}|${lang}`;
-    subs.forEach(f => f());
+    tell();
 }
 
 /** Settles the language before the first page is drawn. */
@@ -109,10 +144,14 @@ function subscribe(f: () => void) {
     };
 }
 
-/** The language in use and the choice behind it. The app is drawn again
- *  from the top when the language changes (App.tsx). */
+/** The language in use, the choice behind it, and the one being switched to
+ *  (`going`), so a tap's tick moves at once and not when the words arrive. */
 export function useLang() {
     const s = useSyncExternalStore(subscribe, () => snap);
-    const [c, l] = s.split('|') as [LangChoice, Lang];
-    return { lang: l, choice: c, setChoice: setLangChoice };
+    const [c, l, g] = s.split('|') as [LangChoice, Lang, Lang];
+    return { lang: l, choice: c, going: g, setChoice: setLangChoice };
 }
+
+/** Only the language in use. The app is drawn again from the top when it
+ *  changes (App.tsx). */
+export const useSpoken = () => useSyncExternalStore(subscribe, () => lang);

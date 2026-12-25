@@ -1,5 +1,5 @@
 import { loadStructure } from '../components/Molecule';
-import { chartTop, clipPieces, clockTimes, curvePieces, loads, nightSpan, stackEnd, stackPieces, stacks, type CurveDose, type LoadKind } from './curve';
+import { chartTop, clipPieces, clockTimes, curvePieces, lasting, loads, nightSpan, SHADE, stackEnd, stackPieces, stackShade, stacks, type CurveDose, type LoadKind } from './curve';
 import { canvasColour as colour } from './canvasColour';
 import { currentLang, dateLocale, tr } from './i18n';
 import { featureOn } from './features';
@@ -238,6 +238,10 @@ function structureImage(d: Drawn, scale: number, stroke: number, color: string):
     );
 }
 
+/** The hours a night's picture shows: the session chart's, so longer, as
+ *  there, with Shaded range turned on (Settings, Features). */
+const spanOf = (p: NightPicture) => nightSpan(p.doses, p.now?.at ?? null, featureOn('shade'));
+
 /* ── the dial ─────────────────────────────────────────────────────────── */
 
 /** The gap at the top of the dial, where the night begins and ends. */
@@ -279,11 +283,13 @@ function samples(d: CurveDose, until?: number): [number, number][] {
  *  Each dose has its own ring, the first innermost, as a tree's rings go.
  *  Along it, from the time it was taken, a ribbon as wide as the effect
  *  is strong: a point where it was taken, full at its peak, thinning as it
- *  wears off (its level is the session chart's curve). Round the outside,
- *  a mark for every hour. In the middle, the date. */
+ *  wears off (its level is the session chart's curve); with Shaded range
+ *  turned on, a faint one on from there for as long as it may still be going
+ *  on. Round the outside, a mark for every hour. In the middle, the date. */
 function dial(ctx: CanvasRenderingContext2D, p: NightPicture, cx: number, cy: number, outer: number, bounds: { top: number; bottom: number }) {
     const inner = outer * 0.5;
-    const span = nightSpan(p.doses, p.now?.at ?? null);
+    const span = spanOf(p);
+    const withShade = featureOn('shade');
     const angle = angler(span);
     const order = [...p.doses].filter(d => d.time >= span.start && d.time <= span.end).sort((a, b) => a.time - b.time);
     const n = order.length;
@@ -317,22 +323,30 @@ function dial(ctx: CanvasRenderingContext2D, p: NightPicture, cx: number, cy: nu
     order.forEach((d, k) => {
         if (!d.course) return;
         const r = radius(k);
-        const pts = samples(d, span.end);
-        if (pts.length < 2) return;
-        const edge = (sign: 1 | -1) => pts.map(([t, l]): [number, number] => {
-            const a = angle(t);
-            const rr = r + sign * Math.max(1.5, (l * width) / 2);
-            return [cx + rr * Math.cos(a), cy + rr * Math.sin(a)];
-        });
-        const out = edge(1),
-            back = edge(-1).reverse();
-        ctx.beginPath();
-        ctx.moveTo(out[0][0], out[0][1]);
-        for (const [x, y] of out) ctx.lineTo(x, y);
-        for (const [x, y] of back) ctx.lineTo(x, y);
-        ctx.closePath();
         ctx.fillStyle = colour(d.color);
-        ctx.fill();
+        const ribbon = (d: CurveDose) => {
+            const pts = samples(d, span.end);
+            if (pts.length < 2) return;
+            const edge = (sign: 1 | -1) => pts.map(([t, l]): [number, number] => {
+                const a = angle(t);
+                const rr = r + sign * Math.max(1.5, (l * width) / 2);
+                return [cx + rr * Math.cos(a), cy + rr * Math.sin(a)];
+            });
+            const out = edge(1),
+                back = edge(-1).reverse();
+            ctx.beginPath();
+            ctx.moveTo(out[0][0], out[0][1]);
+            for (const [x, y] of out) ctx.lineTo(x, y);
+            for (const [x, y] of back) ctx.lineTo(x, y);
+            ctx.closePath();
+            ctx.fill();
+        };
+        if (withShade) {
+            ctx.globalAlpha = 0.2;
+            ribbon(lasting(d));
+            ctx.globalAlpha = 1;
+        }
+        ribbon(d);
     });
 
     // A hollow ring where each was taken.
@@ -448,7 +462,7 @@ const FLAT = 0.4;
 /** The chart's height at width `w`: "now" over it, the plot, the times
  *  under it, and the dates under those on a night past midnight. */
 function timelineBox(p: NightPicture, w: number) {
-    const span = nightSpan(p.doses, p.now?.at ?? null);
+    const span = spanOf(p);
     const now = p.now && p.now.at >= span.start && p.now.at <= span.end;
     const head = now ? 24 * 1.3 + 4 : 0;
     const plotH = Math.round(w * FLAT);
@@ -465,10 +479,12 @@ const shortDay = (t: number) => new Date(t).toLocaleDateString(dateLocale(), { m
  *  (SessionChart), at twice its size, in the app's light theme: three
  *  gridlines, each dose's curve in its colour over a faint fill of it, a
  *  hollow ring on the baseline where it was taken, the clock times under,
- *  and "now" a dotted upright with the word over it. Which curve is which
- *  is said under the chart, each substance's name in its colour. */
+ *  and "now" a dotted upright with the word over it; with Shaded range
+ *  turned on, a fainter fill after each curve too, for as long as it may
+ *  still be going on. Which curve is which is said under the chart, each
+ *  substance's name in its colour. */
 function timeline(ctx: CanvasRenderingContext2D, p: NightPicture, x0: number, y0: number, w: number) {
-    const span = nightSpan(p.doses, p.now?.at ?? null);
+    const span = spanOf(p);
     const x = (t: number) => x0 + ((t - span.start) / (span.end - span.start)) * w;
     const order = [...p.doses].sort((a, b) => a.time - b.time);
     const now = p.now && p.now.at >= span.start && p.now.at <= span.end ? p.now : null;
@@ -485,6 +501,7 @@ function timeline(ctx: CanvasRenderingContext2D, p: NightPicture, x0: number, y0
     for (const l of [0, 0.5, 1]) ctx.fillRect(x0, Math.round(y(l)) - 1, w, 2);
     // Doses of one thing are one curve, their levels added, as on the chart.
     const withLoads = featureOn('together');
+    const withShade = featureOn('shade');
     const top = chartTop(p.doses, withLoads, span.end);
     const yc = (level: number) => y(level / top);
     const drawnGroups = stacks(p.doses)
@@ -519,6 +536,13 @@ function timeline(ctx: CanvasRenderingContext2D, p: NightPicture, x0: number, y0
         ctx.fillStyle = colour(ds[0].color);
         ctx.globalAlpha = 0.1;
         ctx.fill();
+        const shade = withShade ? stackShade(ds, x, yc, span.end) : [];
+        if (shade.length) {
+            trace(shade);
+            ctx.closePath();
+            ctx.globalAlpha = 0.1 * SHADE;
+            ctx.fill();
+        }
         ctx.globalAlpha = 1;
     }
     ctx.lineWidth = 4;
@@ -804,7 +828,7 @@ export async function draw(p: NightPicture): Promise<Blob> {
     let chartH = 0;
     let outer = 0;
     if (dialHead) {
-        const span = nightSpan(p.doses, p.now?.at ?? null);
+        const span = spanOf(p);
         const visible = p.doses.filter(d => d.time >= span.start && d.time <= span.end);
         const sideways = (ACROSS - 2 * 24) / 2 - 64 - labelWidth(ctx, visible);
         outer = Math.max(180, Math.min(300, sideways));

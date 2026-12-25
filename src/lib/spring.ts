@@ -29,6 +29,16 @@ export const SPRING_MS = 560;
 
 export const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+/** A length of time as CSS gives it back, in ms: "560ms" as written, ".56s"
+ *  once the build has minified it. NaN for anything else. */
+export const msOf = (css: string) => {
+    const v = css.trim();
+    return v.endsWith('ms') ? parseFloat(v) : v.endsWith('s') ? parseFloat(v) * 1000 : NaN;
+};
+
+/** --duration-spring as the page has it, in ms. */
+export const springMs = () => msOf(getComputedStyle(document.documentElement).getPropertyValue('--duration-spring')) || SPRING_MS;
+
 /** A number that springs to each new value instead of jumping there. A new
  *  value mid-way carries on from wherever it is. */
 export function useSpring(target: number, w = 11): number {
@@ -61,10 +71,7 @@ export function useKept(open: boolean): boolean {
             setKept(false);
             return;
         }
-        // The fold's length, as written in CSS: 560ms, or .56s once minified.
-        const v = getComputedStyle(document.documentElement).getPropertyValue('--duration-spring').trim();
-        const ms = (parseFloat(v) || 0.56) * (v.endsWith('ms') ? 1 : 1000);
-        const t = setTimeout(() => setKept(false), ms);
+        const t = setTimeout(() => setKept(false), springMs());
         return () => clearTimeout(t);
     }, [open]);
     return open || kept;

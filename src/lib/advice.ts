@@ -1,7 +1,10 @@
 import { convertAmount, type Detail, type IndexEntry } from './data';
-import { courseForDose } from './time';
+import { courseForDose, latestOf, type Course } from './time';
+import { alcoholGrams, bloodAlcohol } from './alcohol';
+import { getWeight } from './store';
 import { mianserinWithMaoi } from './traits';
-import { SESSION_GAP, sessionsOf, type Ingestion, type JournalData, type Session } from './journal';
+import { wordingOf } from './wording';
+import { SESSION_GAP, historyOf, sessionsOf, type Ingestion, type JournalData, type Session } from './journal';
 
 /* What the journal says back, worked out from what's in it. Nothing here
    draws anything: the dose form, the journal's pages and the page for the
@@ -243,21 +246,56 @@ export function runs(ingestions: Ingestion[], byId: Map<string, IndexEntry>, now
     return out.sort((a, b) => b.days - a.days);
 }
 
-/** When a session is over: its last dose's effects done (or 6 hours on, if not known). */
-export function sessionEnd(s: Session, details: Record<string, Detail>) {
-    return Math.max(
-        ...s.ingestions.map(i => {
-            const d = details[i.substance];
-            // By its own route, or the longest any route lasts: never another
-            // route's shorter timing.
-            const c = courseForDose(d?.durationRows, i);
-            // A level worked out from the half-life can run for days (lithium's
-            // 24 h): it doesn't hold a session open past 12 hours, or a
-            // medicine taken daily would make one session of every day.
-            const over = c ? (c.course.fromHalfLife ? Math.min(c.course.over, 720) : c.course.over) : 360;
-            return i.time + over * 60_000;
-        }),
-    );
+/** The body weight alcohol is reckoned with when it isn't known, in kg. */
+export const SOMEONE_KG = 60;
+
+/** A dose's course in its session: by its own route, or the longest any route
+ *  lasts, never another route's shorter timing. Alcohol can still be going on
+ *  for as long as the estimate under the chart has some in the blood
+ *  (lib/alcohol.ts): after many drinks, hours past the longest its source
+ *  gives. `kg` is the weight of whoever drank them, null when it isn't known. */
+export function courseIn(s: Session, i: Ingestion, details: Record<string, Detail>, kg: number | null = getWeight()?.kg ?? null): Course | null {
+    const course = courseForDose(details[i.substance]?.durationRows, i)?.course ?? null;
+    const clearAt = course && alcoholGrams(i) != null ? bloodAlcohol(s.ingestions, kg ?? SOMEONE_KG)?.clearAt : undefined;
+    if (!course || clearAt == null) return course;
+    return { ...course, latest: Math.max(latestOf(course), (clearAt - i.time) / 60_000) };
+}
+
+/** The dose to go by when a substance is taken again at time `t`: its newest
+ *  that may not be over yet, or else its newest. One swallowed before can
+ *  outlast one snorted since. With its course (null with no timing), whether
+ *  that's its own route's (`exact`), and whether it's the blood alcohol
+ *  estimate that says how long (`byBlood`). Null when it was never logged. */
+export function lastTaken(list: Ingestion[], id: string, detail: Detail | null | undefined, t: number) {
+    // The longest any lasts, estradiol cypionate injected, is two weeks.
+    const lately = (i: Ingestion) => Math.abs(t - i.time) < 15 * DAY;
+    const doses = historyOf(list, id).filter((i, k) => !k || lately(i));
+    // Only alcohol goes by what else is in its session.
+    const sessions = detail && doses.some(i => alcoholGrams(i) != null) ? sessionsOf(list.filter(lately)) : [];
+    const read = (dose: Ingestion) => {
+        const own = courseForDose(detail?.durationRows, dose);
+        const s = own && sessions.find(x => x.ingestions.includes(dose));
+        const course = s ? courseIn(s, dose, { [id]: detail! }) : (own?.course ?? null);
+        return { dose, course, exact: !!own?.exact, byBlood: !!own && latestOf(course!) > latestOf(own.course) };
+    };
+    const reads = doses.map(read);
+    return reads.find(({ dose, course }) => course && dose.time <= t && t < dose.time + latestOf(course) * 60_000) ?? reads[0] ?? null;
+}
+
+/** When a session is over: the latest any of its doses can still be going on
+ *  (6 hours on, if not known), as each dose's own line says.
+ *
+ *  A level worked out from the half-life can run for days (lithium's 24 h): it
+ *  doesn't hold a session open past `hold` minutes, 12 hours, or a medicine
+ *  taken daily would make one session of every day. */
+export function sessionEnd(s: Session, details: Record<string, Detail>, hold = 720) {
+    return Math.max(...s.ingestions.map(i => doseEnd(s, i, details, hold)));
+}
+
+function doseEnd(s: Session, i: Ingestion, details: Record<string, Detail>, hold = 720) {
+    const c = courseIn(s, i, details);
+    const latest = c ? latestOf(c) : 360;
+    return i.time + (c?.fromHalfLife ? Math.min(latest, hold) : latest) * 60_000;
 }
 
 /** Whether a session is over at `t`: everything in it has ended, as each
@@ -266,3 +304,84 @@ export function sessionEnd(s: Session, details: Record<string, Detail>) {
 export function sessionOver(s: Session, details: Record<string, Detail>, t: number) {
     return t >= sessionEnd(s, details);
 }
+
+/* ── what's going on now ────────────────────────────────────────────── */
+
+/** How far back a dose can still be going on: the longest any lasts,
+ *  estradiol cypionate injected, is two weeks. */
+export const GOING_DAYS = 15;
+
+export interface Going {
+    session: Session;
+    /** Its doses to show. */
+    doses: Ingestion[];
+    /** The newest session, with all of them; else only what's still active. */
+    whole?: boolean;
+}
+
+/** When each drink is out of the blood, whatever session it's logged in: one
+ *  taken while there's still some from the last is added to it, and they're
+ *  gone together. One session a drink, and each would seem to be over alone. */
+function soberAt(doses: Ingestion[], kg: number): Map<string, number> {
+    const out = new Map<string, number>();
+    let run: Ingestion[] = [];
+    let clear = -Infinity;
+    for (const i of doses.filter(i => alcoholGrams(i) != null).sort((a, b) => a.time - b.time)) {
+        run = i.time <= clear ? [...run, i] : [i];
+        clear = bloodAlcohol(run, kg)?.clearAt ?? i.time;
+        for (const x of run) out.set(x.id, clear);
+    }
+    return out;
+}
+
+/** The sessions still going on at `now`, the newest first. A dose is logged as
+ *  a new session of its own unless it's added to one, so what was taken before
+ *  can still be at work beside it.
+ *
+ *  The newest that has begun, or begins within the hour, is there with all its
+ *  doses until it's over. Of one before it, only what's still active, with
+ *  every dose of it. Not what's always there and isn't felt: a medicine on the
+ *  daily list, a hormone, heart medicine or vitamin, water, sugar. An injection
+ *  that lasts two weeks would keep something "going on" all the time. `byId`
+ *  says what kind a thing is when its details wouldn't load.
+ *
+ *  `known`: whether it's known yet how long a session's doses last. Until it
+ *  is, one that came before isn't counted, and one that seems to be over isn't
+ *  passed over for them. With nothing going on, one logged for later. */
+export function goingOn(
+    sessions: Session[], details: Record<string, Detail>, now: number,
+    known: (s: Session) => boolean = () => true, daily: ReadonlySet<string> = new Set(), byId?: ReadonlyMap<string, IndexEntry>,
+): Going[] {
+    const begun = sessions.filter(s => s.start <= now + HOUR && now - s.end < GOING_DAYS * DAY);
+    const [newest, ...before] = begun;
+    const sober = soberAt(begun.flatMap(s => s.ingestions), getWeight()?.kg ?? SOMEONE_KG);
+    const active = (s: Session, i: Ingestion) => now < Math.max(doseEnd(s, i, details), sober.get(i.id) ?? 0);
+    const whole = (s?: Session) => (s?.ingestions.some(i => active(s, i)) ? [{ session: s, doses: s.ingestions, whole: true }] : []);
+    if (!newest) return whole(sessions[0]);
+    const out: Going[] = whole(newest);
+    if (!out.length && !known(newest)) return out;
+    const always = (id: string) => {
+        const d = details[id] ?? byId?.get(id);
+        const w = wordingOf(d);
+        return daily.has(id) || w === 'absorb' || w === 'sugar' || (w === 'level' && d?.category !== 'Antidepressant' && d?.category !== 'Antipsychotic');
+    };
+    for (const s of before) {
+        if (!known(s)) continue;
+        const still = new Set(s.ingestions.filter(i => !always(i.substance) && active(s, i)).map(i => i.substance));
+        if (still.size) out.push({ session: s, doses: s.ingestions.filter(i => still.has(i.substance)) });
+    }
+    // Not before it's known that nothing is: it would be shown, then swapped.
+    return !out.length && sessions[0] !== newest && before.every(known) ? whole(sessions[0]) : out;
+}
+
+/** Those sessions as one, for a chart and what doesn't mix: what was drunk in
+ *  one is still in the blood in the next. */
+export function asOne(going: Going[]): Session {
+    const ingestions = going.flatMap(g => g.doses).sort((a, b) => a.time - b.time);
+    return { id: going[0].session.id, start: ingestions[0].time, end: ingestions[ingestions.length - 1].time, ingestions };
+}
+
+/** Which of those doses a chart has room for: all of the newest session's, and
+ *  a day of those before it. */
+export const chartable = (going: Going[], now: number) => (id: string) =>
+    going.some(g => g.doses.some(i => i.id === id && (g.whole || now - i.time < DAY)));

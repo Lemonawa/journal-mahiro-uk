@@ -21,12 +21,12 @@ export interface Mol {
     b: [number, number, number, number][];
 }
 
-const BL = 30; // every bond drawn this long
-const FS = BL * 0.56; // label size
-const GAP = BL * 0.17; // between the lines of a double bond
-const INSET = BL * 0.13; // how much shorter a ring's inner line is at each end
-const WEDGE = BL * 0.13; // half the width of a wedge's broad end
-const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif';
+export const BL = 30; // every bond drawn this long
+export const FS = BL * 0.56; // label size
+export const GAP = BL * 0.17; // between the lines of a double bond
+export const INSET = BL * 0.13; // how much shorter a ring's inner line is at each end
+export const WEDGE = BL * 0.13; // half the width of a wedge's broad end
+export const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif';
 
 /** Rough widths of letters as a share of the font size, for laying labels out. */
 const W: Record<string, number> = { I: 0.3, l: 0.24, i: 0.24, r: 0.36, M: 0.84, H: 0.74, N: 0.74, O: 0.78, C: 0.72 };
@@ -34,7 +34,7 @@ const widthOf = (s: string) => [...s].reduce((w, ch) => w + (W[ch] ?? (ch === ch
 
 const f = (n: number) => (Math.round(n * 100) / 100).toString();
 
-interface Atom {
+export interface Atom {
     el: string;
     x: number;
     y: number;
@@ -49,7 +49,7 @@ interface Atom {
     hWidth: number;
 }
 
-type Side = 'r' | 'l' | 'd' | 'u';
+export type Side = 'r' | 'l' | 'd' | 'u';
 
 /** The angle between two directions, 0 to π. */
 const turn = (p: number, q: number) => {
@@ -75,9 +75,11 @@ export interface DrawOptions {
     marks?: { atom: number; text?: string }[];
 }
 
-export function molToSvg(mol: Mol, opts: DrawOptions = {}): string {
-    if (!mol.a.length) return '';
-
+/** Where everything goes, before any of it is drawn: each atom's place and
+ *  its label, how far a bond stops short of one, and which side of a double
+ *  bond its second line is on. For the drawing below, and for the intro's
+ *  formulas, which move (scripts/intro-molecules.mjs). */
+export function layoutMol(mol: Mol, opts: DrawOptions = {}) {
     // Scale PubChem's layout so the typical bond is BL long, y pointing down.
     const raw = mol.a.map(([, x, y]) => ({ x: x / 100, y: -y / 100 }));
     const lengths = mol.b
@@ -200,6 +202,13 @@ export function molToSvg(mol: Mol, opts: DrawOptions = {}): string {
         const lean = others.reduce((s, k) => s + side(atoms[k].x, atoms[k].y), 0);
         return Math.sign(lean);
     };
+
+    return { atoms, clearance, sideOf };
+}
+
+export function molToSvg(mol: Mol, opts: DrawOptions = {}): string {
+    if (!mol.a.length) return '';
+    const { atoms, clearance, sideOf } = layoutMol(mol, opts);
 
     const lines: string[] = [];
     const fills: string[] = [];

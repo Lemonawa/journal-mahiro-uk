@@ -1,5 +1,5 @@
 import { yOnPieces, type Piece } from '../components/scrub';
-import type { Course } from './time';
+import { latestOf, type Course } from './time';
 
 /* The shape of a night on one clock, as the session chart draws it
    (components/SessionChart.tsx) and as its picture does (lib/picture.ts):
@@ -7,6 +7,9 @@ import type { Course } from './time';
    it. Pure, so both draw the same night the same way. */
 
 const MIN = 60_000;
+
+type Point = [number, number];
+type Cubic = [Point, Point, Point, Point];
 
 export interface CurveDose {
     time: number;
@@ -23,23 +26,24 @@ export interface CurveDose {
 const MAX_HALF_LIFE_SPAN = 12 * 60;
 
 /** The time a night is shown over: from a quarter of an hour before its
- *  first dose to a little after its last curve lands, and to "now" if
- *  that's in it, just after, or while any dose is still at work (a
+ *  first dose to a little after its last curve lands, or after the latest
+ *  any of it can last where that's shaded (`withShade`); and to "now" if
+ *  that's in it, just after, or while any dose can still be at work (a
  *  half-life-only curve runs on past its 12 hours). `now` null leaves now
  *  out of it. */
-export function nightSpan(doses: CurveDose[], now: number | null): { first: number; start: number; end: number } {
+export function nightSpan(doses: CurveDose[], now: number | null, withShade = false): { first: number; start: number; end: number } {
     const first = Math.min(...doses.map(d => d.time));
-    const ends = doses.map(d => {
-        const over = d.course ? (d.course.fromHalfLife ? Math.min(d.course.over, MAX_HALF_LIFE_SPAN) : d.course.over) : 60;
-        return d.time + over * MIN;
+    const ends = doses.map(({ time, course: c }) => {
+        const until = !c ? 60 : c.fromHalfLife ? Math.min(c.over, MAX_HALF_LIFE_SPAN) : withShade ? latestOf(c) : c.over;
+        return time + until * MIN;
     });
     let start = first - 15 * MIN;
     let end = Math.max(...ends, first + 2 * 3600_000);
-    // A little room after the last curve lands, so it doesn't run into the edge.
+    // A little room after that, so it doesn't run into the edge.
     end += (end - start) * 0.06;
     if (now !== null) {
-        // Now inside the night, just after it, or with a dose still at work: show it.
-        const atWork = doses.some(d => d.course && now >= d.time && now < d.time + d.course.over * MIN);
+        // Now inside the night, just after it, or with a dose that can still be at work: show it.
+        const atWork = doses.some(d => d.course && now >= d.time && now < d.time + latestOf(d.course) * MIN);
         if (now > start && (atWork || now < end + 3 * 3600_000)) end = Math.max(end, now + 20 * MIN);
     }
     end = Math.min(end, start + 36 * 3600_000);
@@ -52,15 +56,26 @@ export function nightSpan(doses: CurveDose[], now: number | null): { first: numb
  *  against the common dose, within reason. Only for a dose with a course. */
 export function curvePieces(d: CurveDose, x: (t: number) => number, y: (level: number) => number): Piece[] {
     const c = d.course!;
-    const h = Math.min(1.15, Math.max(0.35, d.strength)) / 1.15;
+    const h = heightOf(d);
     const t = (m: number) => x(d.time + m * MIN);
-    const { firstEffects: a, peakStart: b, peakEnd: e, over: f } = c;
+    const { firstEffects: a, peakStart: b, peakEnd: e } = c;
     return [
         { line: [[t(0), y(0)], [t(a), y(0.01)]] },
         { cubic: [[t(a), y(0.01)], [t(a + (b - a) * 0.55), y(0.04 * h)], [t(a + (b - a) * 0.6), y(h)], [t(b), y(h)]] },
         { line: [[t(b), y(h)], [t(e), y(h)]] },
-        { cubic: [[t(e), y(h)], [t(e + (f - e) * 0.45), y(h)], [t(e + (f - e) * 0.5), y(0.02)], [t(f), y(0)]] },
+        { cubic: fallOf(d, x, y) },
     ];
+}
+
+/** How tall a dose stands, from 0 to 1. */
+const heightOf = (d: CurveDose) => Math.min(1.15, Math.max(0.35, d.strength)) / 1.15;
+
+/** How a dose wears off: from the end of its peak down to the baseline. */
+function fallOf(d: CurveDose, x: (t: number) => number, y: (level: number) => number): Cubic {
+    const { peakEnd: e, over: f } = d.course!;
+    const h = heightOf(d);
+    const t = (m: number) => x(d.time + m * MIN);
+    return [[t(e), y(h)], [t(e + (f - e) * 0.45), y(h)], [t(e + (f - e) * 0.5), y(0.02)], [t(f), y(0)]];
 }
 
 /** The clock times under a night: when it began, then whole hours (or
@@ -102,6 +117,9 @@ export function levelAt(d: CurveDose, t: number): number {
     if (!d.course || t <= d.time || t >= d.time + d.course.over * MIN) return 0;
     return Math.max(0, yOnPieces(curvePieces(d, s => s, l => l), t) ?? 0);
 }
+
+/** How strong several are at time t, their levels added. */
+const levelsAt = (ds: CurveDose[], t: number) => ds.reduce((s, d) => s + levelAt(d, t), 0);
 
 /** When a stack's curve begins and lands. */
 function stackSpan(ds: CurveDose[]): [number, number] {
@@ -177,8 +195,74 @@ export function stackPieces(ds: CurveDose[], x: (t: number) => number, y: (level
     const pts: [number, number][] = [];
     for (let k = 0; k <= n; k++) {
         const t = a + ((b - a) * k) / n;
-        pts.push([x(t), y(timed.reduce((s, d) => s + levelAt(d, t), 0))]);
+        pts.push([x(t), y(levelsAt(timed, t))]);
     }
+    return pts.slice(1).map((p, k) => ({ line: [pts[k], p] }));
+}
+
+/** The same dose lasting as long as its source allows: at its peak, and going
+ *  on at all, until the latest it gives. One drawn from its half-life alone
+ *  has nothing longer: that isn't how long it's felt. */
+export function lasting<T extends CurveDose>(d: T): T {
+    const c = d.course;
+    if (!c || c.fromHalfLife) return d;
+    return { ...d, course: { ...c, peakEnd: c.peakLatest ?? c.peakEnd, over: latestOf(c) } };
+}
+
+/** Whether any of a stack may go on after its curve: whether it has a shade.
+ *  On a chart that stops at `until`, only one whose curve starts down before
+ *  then does: there's nothing after the curve to shade until it does. */
+export const shaded = (ds: CurveDose[], until = Infinity) =>
+    ds.some(d => d.course && d.time + d.course.peakEnd * MIN < until && lasting(d).course!.over > d.course.over);
+
+/** How deep that shading is against the wash under the curve. */
+export const SHADE = 0.7;
+
+/** What's shaded after a stack's curve, once that's turned on (Settings,
+ *  Features): the time it may still be going on, between where the curve
+ *  comes down and where it would if every dose of it lasted as long as its
+ *  source allows. An outline to close and fill: out along that later fall,
+ *  back along the curve. Empty where nothing longer is given. It says how
+ *  long, not how strong, so it never stands taller than the curve does. */
+export function stackShade(ds: CurveDose[], x: (t: number) => number, y: (level: number) => number, until?: number): Piece[] {
+    if (!shaded(ds, until)) return [];
+    const timed = ds.filter(d => d.course);
+    const late = timed.map(lasting);
+    if (timed.length === 1) {
+        // Stopped at the chart's edge, where the curve is.
+        const cut = (ps: Piece[]) => (until == null ? ps : clipPieces(ps, x(until)));
+        const curve = fallOf(timed[0], x, y);
+        const later = fallOf(late[0], x, y);
+        const out = cut([{ line: [curve[0], later[0]] }, { cubic: later }]);
+        const back = cut([{ cubic: curve }])[0];
+        const last = out[out.length - 1];
+        if (!last || !back || !('cubic' in back)) return [];
+        const [p0, p1, p2, p3] = back.cubic;
+        // Straight down where it stops, then back to where the curve ends.
+        const end = 'line' in last ? last.line[1] : last.cubic[3];
+        const foot: Point = [end[0], p3[1]];
+        return [...out, { line: [end, foot] }, { line: [foot, p3] }, { cubic: [p3, p2, p1, p0] }];
+    }
+    const edge = (t: number) => (until == null ? t : Math.min(t, until));
+    const [a, over] = stackSpan(timed);
+    const b = edge(over);
+    if (b <= a) return [];
+    // By the points the curve itself is drawn with, then on from its end.
+    const n = 240;
+    const along = (from: number, to: number) => Array.from({ length: n + 1 }, (_, k) => from + ((to - from) * k) / n);
+    const at = along(a, b);
+    const curve = at.map(t => levelsAt(timed, t));
+    const top = Math.max(...curve);
+    const z = edge(stackSpan(late)[1]);
+    const all = [...at, ...along(b, z).slice(1)];
+    const later = all.map((t, k) => Math.max(curve[k] ?? 0, Math.min(top, levelsAt(late, t))));
+    // From where the two part: before that there's nothing between them.
+    const part = later.findIndex((l, k) => l > (curve[k] ?? 0));
+    if (part < 0) return [];
+    const from = Math.min(Math.max(0, part - 1), n);
+    const points = (ts: number[], levels: number[]) => ts.map((t, k): Point => [x(t), y(levels[k])]).slice(from);
+    // Straight down where it stops, then back along the curve.
+    const pts = [...points(all, later), [x(z), y(curve[n])] as Point, ...points(at, curve).reverse()];
     return pts.slice(1).map((p, k) => ({ line: [pts[k], p] }));
 }
 
@@ -202,24 +286,40 @@ export function stackTop(doses: StackDose[], until?: number): number {
     return top;
 }
 
-/** When a stack is over: its last curve's landing. Null with no timing. */
+/** When a stack is mostly over: its last curve's landing. Null with no timing. */
 export function stackEnd(ds: CurveDose[]): number | null {
     return ds.some(d => d.course) ? stackSpan(ds)[1] : null;
 }
 
+/** The latest a stack can still be going on, by the longest its source
+ *  gives. It isn't over before this. Null with no timing. */
+export function stackLatest(ds: CurveDose[]): number | null {
+    const timed = ds.filter(d => d.course);
+    return timed.length ? Math.max(...timed.map(d => d.time + latestOf(d.course!) * MIN)) : null;
+}
+
+/** Where a dose is on its course. Its curve lands at the middle of the range
+ *  its source gives; between there and the longest of that range it may not
+ *  be over yet, and only after it is it over. */
+export type Stage = 'starting' | 'coming up' | 'peak' | 'wearing off' | 'may still be active' | 'over';
+
+/** Where a dose is, so many minutes after it was taken. */
+export function stageOf(c: Course, m: number): Stage {
+    if (m < c.firstEffects) return 'starting';
+    if (m < c.peakStart) return 'coming up';
+    if (m < c.peakEnd) return 'peak';
+    if (m < c.over) return 'wearing off';
+    return m < latestOf(c) ? 'may still be active' : 'over';
+}
+
 /** Where a stack is at time T, as one thing: at its peak if any dose of it
- *  is, else coming up if any is, else wearing off, else just starting.
- *  'none' before the first is taken or with no timing, 'over' after. */
-export function stackStage(ds: CurveDose[], T: number): 'none' | 'starting' | 'coming up' | 'peak' | 'wearing off' | 'over' {
-    const stages = ds
-        .filter(d => d.course && T >= d.time)
-        .map(d => {
-            const m = (T - d.time) / MIN;
-            const { firstEffects: a, peakStart: b, peakEnd: e, over: f } = d.course!;
-            return m < a ? 'starting' : m < b ? 'coming up' : m < e ? 'peak' : m < f ? 'wearing off' : 'over';
-        });
+ *  is, else coming up if any is, else wearing off, else just starting, else
+ *  maybe not over yet. 'none' before the first is taken or with no timing,
+ *  'over' once every dose of it is. */
+export function stackStage(ds: CurveDose[], T: number): 'none' | Stage {
+    const stages = ds.filter(d => d.course && T >= d.time).map(d => stageOf(d.course!, (T - d.time) / MIN));
     if (!stages.length) return 'none';
-    for (const s of ['peak', 'coming up', 'wearing off', 'starting'] as const) if (stages.includes(s)) return s;
+    for (const s of ['peak', 'coming up', 'wearing off', 'starting', 'may still be active'] as const) if (stages.includes(s)) return s;
     return 'over';
 }
 
@@ -263,7 +363,7 @@ export function chartTop(doses: (StackDose & { load?: LoadKind })[], withLoads =
         if (b <= a) continue;
         for (let k = 0; k <= 240; k++) {
             const t = a + ((b - a) * k) / 240;
-            top = Math.max(top, ds.reduce((s, d) => s + levelAt(d, t), 0));
+            top = Math.max(top, levelsAt(ds, t));
         }
     }
     return top;

@@ -1,4 +1,4 @@
-import type { DurationRow } from './data';
+import type { Detail, DurationRow } from './data';
 import { tr } from './i18n';
 
 /** A span from the data, in minutes: "15–30 min", "3–5 h", "4–24+ h". */
@@ -29,8 +29,18 @@ export interface Course {
   peakStart: number;
   peakEnd: number;
   over: number;
+  /** The latest it can still be going on: the longest its source gives
+   *  ("4–8 h" in all: eight), where `over` is the middle and where the curve
+   *  lands. Nothing says a dose is over before this (`latestOf`). */
+  latest?: number;
+  /** The latest its peak can end, by the longest its source gives: from there
+   *  to `latest` is how the shading after the curve comes down (lib/curve.ts,
+   *  `lasting`). */
+  peakLatest?: number;
   /** End of after-effects, when the data has them. */
   afterEnd: number | null;
+  /** And the latest they can last, by the longest its source gives. */
+  afterLatest?: number;
   total: Span | null;
   /** The peak isn't documented and was worked out from the total
    *  (TripSit gives only an onset and a total): a shape to draw, not
@@ -42,6 +52,10 @@ export interface Course {
   /** Spans as the data gives them, for the words beside the drawing. */
   spans: Partial<Record<'onset' | 'comeup' | 'peak' | 'offset' | 'afterEffects', Span>>;
 }
+
+/** The latest a dose can still be going on, in minutes after it: `over`
+ *  itself where nothing longer is given. */
+export const latestOf = (c: Course) => c.latest ?? c.over;
 
 /** Lays the phases end to end. Needs a peak, an offset or a total to know
  *  when it's over; a missing onset counts as no time at all.
@@ -72,15 +86,29 @@ export function courseOf(row: DurationRow | undefined): Course | null {
     ...(offset && { offset }),
     ...(after && { afterEffects: after }),
   };
+  // The longest the source gives for all of it: its total's, or, with none,
+  // each phase at its longest.
+  const upTo = (...phases: (Span | null)[]) => phases.reduce((sum, s) => sum + (s?.max ?? 0), 0);
+  const longest = total ? total.max : upTo(onset, comeup, peak, offset);
   const lay = (firstEffects: number, peakStart: number, peakEnd: number, wearOff: number, guessed: boolean): Course | null => {
     if (!(wearOff > 0) || peakEnd < peakStart || peakStart < firstEffects) return null;
     const over = peakEnd + wearOff;
+    const latest = Math.max(over, longest);
+    // The peak at its latest: each phase up to its end at its longest, but
+    // never so late that it would wear off faster than the curve does. Where
+    // the peak is a guess, it ends as far along the longest as along the curve.
+    const peakLatest = guessed
+      ? peakStart + ((peakEnd - peakStart) * (latest - peakStart)) / (over - peakStart)
+      : Math.min(Math.max(peakEnd, upTo(onset, comeup, peak)), peakEnd + latest - over);
     return {
       firstEffects,
       peakStart,
       peakEnd,
       over,
+      latest,
+      peakLatest,
       afterEnd: after ? over + mid(after) : null,
+      ...(after && { afterLatest: latest + after.max }),
       total,
       ...(guessed && { guessed: true }),
       spans: guessed ? { ...spans, peak: undefined } : spans,
@@ -134,6 +162,7 @@ export function halfLifeCourse(row: Omit<DurationRow, 'roa'>): Course | null {
     peakStart,
     peakEnd,
     over: peakStart + 4 * t,
+    latest: (tmax ? tmax.max : Math.min(60, half.max / 2)) + 4 * half.max,
     afterEnd: null,
     total: null,
     guessed: true,
@@ -166,13 +195,38 @@ export function elapsedCourse(row: Omit<DurationRow, 'roa'>): Course | null {
     peakStart,
     peakEnd,
     over,
+    latest: Math.max(over, total?.max ?? 0),
     afterEnd,
+    ...(afterEnd != null && { afterLatest: afterEnd }),
     total,
     spans: {
       ...(onset && { onset }),
       ...(afterEnd != null && { afterEffects: { min: afterEnd - over, max: afterEnd - over } }),
     },
   };
+}
+
+/** What a substance's page needs of it to choose its times. */
+type Timed = Pick<Detail, 'routeEvidence' | 'doseRows' | 'durationRows' | 'learn'>;
+
+/** The ways of taking it, in the order its page lists them: the page opens
+ *  on the first. */
+export function routesOf(d: Timed): string[] {
+  const seen: string[] = [];
+  for (const r of [...(d.routeEvidence ?? []), ...d.doseRows, ...d.durationRows]) if (!seen.includes(r.roa)) seen.push(r.roa);
+  return seen;
+}
+
+/** The times its page draws for one of them: its own, else the ones the
+ *  study it quotes gives. */
+export function timesOf(d: Timed, roa: string): DurationRow | undefined {
+  const phases = d.routeEvidence?.find(r => r.roa === roa)?.phases;
+  return d.durationRows.find(r => r.roa === roa) ?? (phases && { roa, ...phases });
+}
+
+/** The course its page opens on, or null where it opens with none drawn. */
+export function openingCourse(d: Timed): Course | null {
+  return d.learn ? null : courseOf(timesOf(d, routesOf(d)[0]));
 }
 
 /** 90 → "1 h 30 min", 20 → "20 min", 2880 → "2 days". */
@@ -219,6 +273,16 @@ export function dayWord(offset: number): string {
   return tr('in {0} days', { 0: offset });
 }
 
+/** A moment to come as a clock time, with its day when that's another one and
+ *  half a day or more ahead, where the time alone could read as today's. */
+export function clockBy(t: number, now: number): string {
+  const d = new Date(t);
+  const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const midnight = (x: number) => new Date(x).setHours(0, 0, 0, 0);
+  const days = Math.round((midnight(t) - midnight(now)) / (1440 * 60_000));
+  return days < 1 || t - now < 720 * 60_000 ? time : tr('{time} {day}', { time, day: dayWord(days) });
+}
+
 export function nowRounded(): number {
   const d = new Date();
   return Math.round((d.getHours() * 60 + d.getMinutes()) / 15) * 15;
@@ -233,7 +297,10 @@ export function courseFor(rows: DurationRow[] | undefined, route: string): { cou
   if (own) return { course: own, exact: true };
   const all = (rows ?? []).map(r => courseOf(r)).filter((c): c is Course => !!c);
   if (!all.length) return null;
-  return { course: all.reduce((a, b) => (b.over > a.over ? b : a)), exact: false };
+  // Its curve is the longest one's; the latest is the longest of them all,
+  // which can be another route's.
+  const longest = all.reduce((a, b) => (b.over > a.over ? b : a));
+  return { course: { ...longest, latest: Math.max(...all.map(latestOf)) }, exact: false };
 }
 
 /** How much later a swallowed dose starts on a stomach this full, in
@@ -257,7 +324,10 @@ export function doseCourse(course: Course, d: { route: string; time: number; end
     peakStart: course.peakStart + delay + spread,
     peakEnd: course.peakEnd + delay + spread,
     over: course.over + delay + spread,
+    latest: latestOf(course) + delay + spread,
+    ...(course.peakLatest != null && { peakLatest: course.peakLatest + delay + spread }),
     afterEnd: course.afterEnd != null ? course.afterEnd + delay + spread : null,
+    ...(course.afterLatest != null && { afterLatest: course.afterLatest + delay + spread }),
   };
 }
 

@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef } from 'react';
+import { SHADE } from '../lib/curve';
 
 /* A dose's curve, drawn on as a pen would: left to right along the clock,
    quick through the middle and slowing as it lands, with the wash under it
@@ -17,12 +18,23 @@ import { useId, useLayoutEffect, useRef } from 'react';
 
    The pen's position runs on an ease (DRAW_EASE): gentle to start, fast
    through the middle, a long settle at the end. Its speed, the slope of that
-   ease, sets the streak. With reduced motion the curve is simply there. */
+   ease, sets the streak. With reduced motion the curve is simply there.
+
+   Where the dose may go on after the curve has come down, a paler wash
+   reaches on from it (lib/curve.ts, stackShade). It has no line of its own:
+   it seeps out behind the pen, soft at its front, and carries on past where
+   the pen lands, on the same ease, until it settles at the latest. */
 
 /** How long a curve takes to draw, ms. */
 export const DRAW_MS = 560;
 /** A soft start, a long settle: the pen's progress over time. */
 const DRAW_EASE: [number, number, number, number] = [0.45, 0, 0.12, 1];
+/** The wash after the curve sets off once the pen is this far through its
+ *  time, and takes this much of it. */
+const ON_FROM = 0.45;
+const ON_FOR = 1.15;
+/** How much of what's uncovered of it is whole; the rest fades to nothing. */
+const ON_WHOLE = 0.7;
 /** The longest streak, px, and the softest blur, px. */
 const MAX_TAIL = 46;
 const MAX_BLUR = 5;
@@ -51,6 +63,7 @@ const reduced = () => typeof window !== 'undefined' && !!window.matchMedia?.('(p
 export function DrawnCurve({
     d,
     fillD,
+    shadeD,
     color,
     fillOpacity,
     delay = 0,
@@ -60,6 +73,8 @@ export function DrawnCurve({
     d: string;
     /** The closed area under the curve; defaults to closing `d` directly. */
     fillD?: string;
+    /** The time it may still be going on after that, as a closed area. */
+    shadeD?: string;
     color: string;
     fillOpacity: number;
     /** When to start, ms after it appears: doses in the order taken. */
@@ -72,6 +87,8 @@ export function DrawnCurve({
     const sharpCut = useRef<SVGRectElement>(null);
     const streakCut = useRef<SVGRectElement>(null);
     const washCut = useRef<SVGRectElement>(null);
+    const shadeCut = useRef<SVGRectElement>(null);
+    const shade = useRef<SVGPathElement>(null);
     const blur = useRef<SVGFEGaussianBlurElement>(null);
     const streak = useRef<SVGGElement>(null);
 
@@ -81,9 +98,10 @@ export function DrawnCurve({
         const S = sharpCut.current;
         const K = streakCut.current;
         const F = washCut.current;
+        const A = shadeCut.current;
         const B = blur.current;
         const G = streak.current;
-        if (!L || !S || !K || !F || !B || !G) return;
+        if (!L || !S || !K || !F || !A || !B || !G) return;
         const all = (r: SVGRectElement) => {
             r.setAttribute('x', '-100000');
             r.setAttribute('width', '200000');
@@ -95,12 +113,17 @@ export function DrawnCurve({
         };
         if (reduced()) {
             done();
+            all(A);
             return;
         }
         const box = L.getBBox();
         // A little past each end, so the round caps are uncovered too.
         const x0 = box.x - 2;
         const span = box.width + 4;
+        // How far the wash after it goes on past the curve's own end, and as
+        // much again as its soft front needs to be past it too.
+        const after = shade.current?.getBBox();
+        const on = after ? Math.max(0, (after.x + after.width - x0) / ON_WHOLE - span) : 0;
         const show = (p: number, speed: number) => {
             const at = x0 + p * span;
             // Pixels per unit of time, scaled to a streak and a blur.
@@ -114,17 +137,22 @@ export function DrawnCurve({
             G.style.display = tail > 0.5 ? '' : 'none';
             B.setAttribute('stdDeviation', `${Math.min(MAX_BLUR, speed * 2.6).toFixed(2)} 0`);
         };
+        const showOn = (t: number) => A.setAttribute('width', `${Math.max(0, span * ease(t) + on * ease((t - ON_FROM) / ON_FOR) + 4)}`);
         show(0, 0);
+        A.setAttribute('x', `${x0 - 4}`);
+        showOn(0);
         let frame = 0;
         let last = 0;
         const start = performance.now() + delay;
         const step = (now: number) => {
             const t = (now - start) / DRAW_MS;
-            if (t >= 1) {
-                done();
+            if (t >= 1) done();
+            if (t >= (on ? ON_FROM + ON_FOR : 1)) {
+                all(A);
                 return;
             }
-            if (t > 0) {
+            showOn(t);
+            if (t > 0 && t < 1) {
                 // The slope of the ease: how fast the pen is going.
                 const h = 0.004;
                 const speed = (ease(Math.min(1, t + h)) - ease(Math.max(0, t - h))) / (2 * h);
@@ -152,11 +180,19 @@ export function DrawnCurve({
                 {cut(sharpCut, 'cs')}
                 {cut(streakCut, 'ck')}
                 {cut(washCut, 'cw')}
+                <linearGradient id={`cf-${uid}`}>
+                    <stop offset={ON_WHOLE} stopColor="#fff" />
+                    <stop offset={1} stopColor="#fff" stopOpacity={0} />
+                </linearGradient>
+                <mask id={`ca-${uid}`}>
+                    <rect ref={shadeCut} x={0} y={-50} height={height + 100} width={0} fill={`url(#cf-${uid})`} />
+                </mask>
                 <filter id={`mb-${uid}`} x="-50%" y="-20%" width="200%" height="140%">
                     <feGaussianBlur ref={blur} stdDeviation="0 0" />
                 </filter>
             </defs>
             <path d={fillD ?? `${d} Z`} fill={color} opacity={fillOpacity} stroke="none" clipPath={`url(#cw-${uid})`} />
+            {shadeD && <path ref={shade} d={shadeD} fill={color} opacity={fillOpacity * SHADE} stroke="none" mask={`url(#ca-${uid})`} />}
             <path ref={line} {...stroke} clipPath={`url(#cs-${uid})`} />
             {/* The streak: cut first, then blurred, so it has no hard edge. */}
             <g ref={streak} filter={`url(#mb-${uid})`}>

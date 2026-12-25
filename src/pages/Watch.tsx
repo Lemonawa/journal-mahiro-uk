@@ -2,14 +2,17 @@ import { Roll } from '../components/RollText';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '../components/Link';
 import PageHeader, { PAGE_COLUMN } from '../components/PageHeader';
-import { SessionChart, whereEach, type ChartDose } from '../components/SessionChart';
+import { SessionChart, untimed, whereEach, whereLine, whereSummary, type ChartDose } from '../components/SessionChart';
+import { SOMEONE_KG } from '../lib/advice';
+import { alcoholGrams } from '../lib/alcohol';
 import { doseText, loadCombos, nameOf, type ComboMatrix, type IndexEntry } from '../lib/data';
 import { dateLocale, roaName, tr } from '../lib/i18n';
 import { PALETTE, type Ingestion, type Session } from '../lib/journal';
 import { RANK } from '../lib/mix';
+import { formatWeight, useWeight } from '../lib/store';
 import { formatMinutes } from '../lib/time';
 import { WatchError, dueAt, fetchWatch, type Watched } from '../lib/watch';
-import { Interactions, chartDoses, clock, pairsOf, useDetails } from './Journal';
+import { Interactions, chartDoses, clock, pairsOf, useTimes } from './Journal';
 
 /* Someone else's night, shared with a link (lib/watch.ts): what they've
    logged and where it is on its course, how long since their device last
@@ -52,10 +55,12 @@ function beep() {
     }
 }
 
-export function Watch({ id, byId }: { id: string; byId: Map<string, IndexEntry> }) {
+export function Watch({ id, index, byId }: { id: string; index: IndexEntry[] | null; byId: Map<string, IndexEntry> }) {
     // Read once: the key never changes, and the address keeps it.
     const key = useMemo(() => window.location.hash.replace(/^#/, ''), []);
     const [night, setNight] = useState<Watched | null>(null);
+    // The unit this reader has their own weight in.
+    const { unit } = useWeight();
     const [state, setState] = useState<'loading' | 'ok' | 'gone' | 'key' | 'offline'>('loading');
     const [now, setNow] = useState(Date.now());
     const [alerts, setAlerts] = useState(() => typeof Notification !== 'undefined' && Notification.permission === 'granted');
@@ -99,14 +104,15 @@ export function Watch({ id, byId }: { id: string; byId: Map<string, IndexEntry> 
     }, [id, key]);
 
     const doses = useMemo(() => (night?.doses ?? []).map(d => ({ ...d }) as Ingestion), [night]);
-    const details = useDetails(doses, byId);
+    const { details, waiting } = useTimes(doses, byId, index);
     const session: Session | null = doses.length ? { id: doses[0].id, start: doses[0].time, end: doses[doses.length - 1].time, ingestions: doses } : null;
     const colors = useMemo(() => {
         const m = new Map<string, string>();
         for (const d of doses) if (!m.has(d.substance)) m.set(d.substance, PALETTE[m.size % PALETTE.length]);
         return m;
     }, [doses]);
-    const chart: ChartDose[] = session ? chartDoses(session, details, s => colors.get(s) ?? PALETTE[0]) : [];
+    const chart: ChartDose[] = session ? chartDoses(session, details, s => colors.get(s) ?? PALETTE[0], night?.weightKg ?? null) : [];
+    const where = whereEach(chart, now);
 
     const due = night ? dueAt(night) : null;
     const missed = due != null && now > due;
@@ -205,15 +211,26 @@ export function Watch({ id, byId }: { id: string; byId: Map<string, IndexEntry> 
                         <h2 className="group-heading mb-2">{tr('Current phase')}</h2>
                         <SessionChart doses={chart} now={now} />
                         <div className="mt-2 space-y-1">
-                            {whereEach(chart, now).map(({ d, end, over, phase }) => (
+                            <p className={`text-sm font-medium text-[var(--text)] ${waiting ? 'wait-quiet' : ''}`}>{waiting ? tr('Loading…') : whereSummary(chart, now)}</p>
+                            {where.map(w => (
+                                <p key={w.d.id} className="flex items-center gap-2 text-sm text-[var(--text)]">
+                                    <span className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: w.d.color }} aria-hidden />
+                                    <span className={w.over ? muted : ''}>{whereLine(w, now)}</span>
+                                </p>
+                            ))}
+                            {/* With nothing else going on, the line above has named them. */}
+                            {!waiting && where.some(w => !w.over) && untimed(chart).map(d => (
                                 <p key={d.id} className="flex items-center gap-2 text-sm text-[var(--text)]">
                                     <span className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: d.color }} aria-hidden />
-                                    <span className={over ? muted : ''}>
-                                        {over ? tr('{0} is over', { 0: d.label ?? '' }) : tr('{0}: {1}, ends around {2}', { 0: d.label ?? '', 1: phase, 2: clock(end) })}
-                                    </span>
+                                    <span>{tr('{0}: no data on duration', { 0: d.label ?? '' })}</span>
                                 </p>
                             ))}
                             <p className={`pt-1 text-xs ${muted}`}>{tr('Times are estimates based on typical durations and may differ for them.')}</p>
+                            {night?.weightKg == null && doses.some(d => alcoholGrams(d) != null) && (
+                                <p className={`text-xs ${muted}`}>
+                                    {tr('Alcohol is worked out for {0}, as their body weight isn’t shared. For someone lighter it can last longer.', { 0: formatWeight(SOMEONE_KG, unit) })}
+                                </p>
+                            )}
                         </div>
                     </section>
                 )}

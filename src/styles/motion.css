@@ -6,7 +6,8 @@
    1. Motion says what changed. A page arrives from the side you went toward,
       a panel unfolds from the row that opened it, a field is inked when it
       takes the cursor. Nothing moves to decorate, and nothing loops except a
-      busy mark and the pixel cats.
+      busy mark, the pixel cats, the intro's formulas and an empty journal's
+      line.
    2. One action, one motion. A tap never sets off a second animation on top
       of the first, and nothing replays when a page is merely re-rendered.
    3. Ink, not glow. Emphasis is drawn on as a pen stroke (fields, ticks, the
@@ -19,6 +20,18 @@
       overshoot. Only a rolling number is allowed its small bounce.
    5. Reduced motion lands everything on its final frame at once, so nothing
       is lost, only the travel.
+
+   The formulas on the intro's welcome screen move on a canvas, so theirs is
+   in components/FormulaField.tsx: one comes apart into its atoms, and they
+   travel, on the same spring, to where the next is written. It stops with
+   its screen.
+
+   An empty journal has one more, in components/CurveDrift.tsx: a single line
+   going slowly by, until there's a night of the reader's own.
+
+   The search field's line, once inked, lifts into the curve of the result
+   that's marked, the near end first, and grows longer or shorter into the
+   next (components/CurveLine.tsx), on the same spring.
 
    Durations, shortest first: instant 90ms (a press), quick 150ms (a colour),
    base 220ms (a change of state), slow 320ms (an unfold), page 380ms, ink
@@ -429,6 +442,13 @@ path.ink-draw {
 /* An inline prompt or notice, put into the page where it was asked for. */
 .m-appear {
     animation: appear var(--duration-base) var(--ease-out) both;
+}
+
+/* The search field's hint, when the field is emptied with its line still up
+   (components/CurveLine.tsx). On a phone it's written where the curve was, so
+   it comes in as the line lies down. */
+.input-base[data-lifted]::placeholder {
+    animation: fade-in var(--duration-base) var(--ease-out) var(--duration-slow) both;
 }
 
 /* Collapsibles. grid-template-rows 0fr -> 1fr is the one way to animate to

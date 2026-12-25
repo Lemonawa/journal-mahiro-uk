@@ -1,15 +1,15 @@
 import { Roll } from './RollText';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { headerAction } from './PageHeader';
 import { Close, Expand } from './icons';
 import { useElementSize } from '../hooks/useElementSize';
 import { DRAW_MS, DrawnCurve } from './DrawnCurve';
-import type { Course } from '../lib/time';
+import { clockBy, type Course } from '../lib/time';
 import type { Wording } from '../lib/wording';
-import { chartTop, clockTimes, loads, nightSpan, stackEnd, stackPieces, stackStage, stacks, type LoadKind } from '../lib/curve';
+import { chartTop, clockTimes, loads, nightSpan, stackEnd, stackLatest, stackPieces, stackShade, stackStage, stacks, stageOf, type LoadKind, type Stage } from '../lib/curve';
 import { useScrub, yOnPieces, type Piece } from './scrub';
-import { tr } from '../lib/i18n';
+import { phraseList, tr } from '../lib/i18n';
 import { useFeature } from '../lib/features';
 
 /* A session on one clock: each dose's curve from the time it was taken, in
@@ -17,7 +17,10 @@ import { useFeature } from '../lib/features';
    flat gridlines, clock times under, "now" a dotted upright. A dose whose
    timing isn't documented is a dot on the baseline, not a guessed curve.
    A dose's curve is as tall as its amount is against the common dose (a
-   light one lower, a strong one taller), within reason.
+   light one lower, a strong one taller), within reason. It comes down at the
+   middle of the range its source gives; with Shaded range turned on
+   (Settings, Features), a paler shade of its colour reaches on from there to
+   the longest of it, for as long as it may still be going on.
 
    Press and slide along it (or point at it) to read any moment: a cursor
    with the time, a point on each curve, and where each dose is then.
@@ -84,36 +87,43 @@ function clock(t: number) {
 }
 
 /** A stage of water's time in the body, in the words of absorption. */
-function absorbWord(stage: 'starting' | 'coming up' | 'peak' | 'wearing off' | 'over'): string {
+function absorbWord(stage: Stage): string {
     if (stage === 'starting') return tr('starting to be absorbed');
     if (stage === 'coming up') return tr('being absorbed');
     if (stage === 'peak') return tr('most absorbed');
     if (stage === 'wearing off') return tr('being passed');
+    if (stage === 'may still be active') return tr('may still be passing');
     return tr('mostly passed');
 }
 
 /** A stage of glucose's time in the body, as blood sugar. */
-function sugarWord(stage: 'starting' | 'coming up' | 'peak' | 'wearing off' | 'over'): string {
+function sugarWord(stage: Stage): string {
     if (stage === 'starting') return tr('blood sugar starting to rise');
     if (stage === 'coming up') return tr('blood sugar rising');
     if (stage === 'peak') return tr('blood sugar at its highest');
     if (stage === 'wearing off') return tr('blood sugar falling');
+    if (stage === 'may still be active') return tr('blood sugar may still be falling');
     return tr('blood sugar mostly back down');
+}
+
+/** What a stage of this dose is called, for what's felt and in the words of what isn't. */
+function stageWord(stage: Stage, { wording, course }: ChartDose): string {
+    if (wording === 'absorb') return absorbWord(stage);
+    if (wording === 'sugar') return sugarWord(stage);
+    if (stage === 'starting') return tr('starting');
+    if (stage === 'coming up') return tr('coming up');
+    if (stage === 'peak') return tr('at its peak');
+    if (stage === 'wearing off') return tr('wearing off');
+    // A half-life says what's left in the body, not what it still does.
+    if (stage === 'may still be active') return course?.fromHalfLife ? tr('may still be in the body') : tr('may still be active');
+    return tr('over');
 }
 
 /** Where a dose is at time T. */
 export function phaseAt(d: ChartDose, T: number): string {
     if (T < d.time) return tr('not taken yet');
     if (!d.course) return tr('taken at {0}', { 0: clock(d.time) });
-    const m = (T - d.time) / MIN;
-    const { firstEffects: a, peakStart: b, peakEnd: e, over: f } = d.course;
-    if (d.wording === 'absorb') return absorbWord(m < a ? 'starting' : m < b ? 'coming up' : m < e ? 'peak' : m < f ? 'wearing off' : 'over');
-    if (d.wording === 'sugar') return sugarWord(m < a ? 'starting' : m < b ? 'coming up' : m < e ? 'peak' : m < f ? 'wearing off' : 'over');
-    if (m < a) return tr('starting');
-    if (m < b) return tr('coming up');
-    if (m < e) return tr('at its peak');
-    if (m < f) return tr('wearing off');
-    return tr('over');
+    return stageWord(stageOf(d.course, (T - d.time) / MIN), d);
 }
 
 /** Where several doses of one thing are at time T, as one: at its peak
@@ -122,18 +132,53 @@ export function stackPhaseAt(ds: ChartDose[], T: number): string {
     if (ds.length === 1) return phaseAt(ds[0], T);
     const stage = stackStage(ds, T);
     if (stage === 'none') return T < ds[0].time ? tr('not taken yet') : tr('taken at {0}', { 0: clock(ds[0].time) });
-    if (ds[0].wording === 'absorb') return absorbWord(stage);
-    if (ds[0].wording === 'sugar') return sugarWord(stage);
-    return tr(stage === 'peak' ? 'at its peak' : stage);
+    return stageWord(stage, ds.find(d => d.course) ?? ds[0]);
 }
 
-/** Each thing taken, its doses together: where it is now and when it will
- *  be over, for the lines under a chart. Only things with a timing. */
+/** Each thing taken, its doses together: where it is now, about when it will
+ *  be over (`end`, where its curve lands) and the latest it can still be
+ *  going on, for the lines under a chart. Only things with a timing. Past its
+ *  end it's `late`, and only past its latest is it `over`. Of one with only a
+ *  half-life (`inBody`) that's when the body is rid of it, days on for a
+ *  medicine taken daily, and not when it stops working: its lines give no time. */
 export function whereEach(doses: ChartDose[], now: number) {
     return stacks(doses)
-        .map(ds => ({ d: ds[ds.length - 1], ds, end: stackEnd(ds) }))
-        .filter((s): s is typeof s & { end: number } => s.end != null)
-        .map(s => ({ ...s, over: now >= s.end, phase: stackPhaseAt(s.ds, justTaken(s.ds, now)) }));
+        .map(ds => ({ d: ds[ds.length - 1], ds, end: stackEnd(ds), latest: stackLatest(ds) }))
+        .filter((s): s is typeof s & { end: number; latest: number } => s.end != null)
+        .map(s => ({ ...s, late: now >= s.end, over: now >= s.latest, inBody: s.ds.every(d => !d.course || d.course.fromHalfLife), phase: stackPhaseAt(s.ds, justTaken(s.ds, now)) }));
+}
+type Where = ReturnType<typeof whereEach>[number];
+
+/** Those nothing says the length of: there's nothing to say they're over by. */
+export const untimed = (doses: ChartDose[]) => stacks(doses).filter(ds => stackEnd(ds) == null).map(ds => ds[ds.length - 1]);
+
+/** All of them in a line: how many may still be going, and the latest any of
+ *  them can. From the start it's the time that decides when to take more, or
+ *  to stop watching over someone, and it doesn't move as the night goes on. */
+export function whereSummary(doses: ChartDose[], now: number): string {
+    const left = whereEach(doses, now).filter(w => !w.over);
+    const going = left.filter(w => !w.inBody);
+    if (going.length) return tr('{0} still going, until {1} at the latest', { 0: going.length, 1: clockBy(Math.max(...going.map(w => w.latest)), now) });
+    if (left.length) return tr('{0} probably still in the body', { 0: left.length });
+    const unknown = untimed(doses);
+    return unknown.length ? tr('{0}: no data on duration', { 0: phraseList(unknown.map(d => d.label ?? '')) }) : tr('All of it is over');
+}
+
+/** One of them as a line: "Oxycodone: wearing off, ends around 22:20". */
+export function whereLine({ d, end, latest, late, over, inBody, phase }: Where, now: number): string {
+    const name = d.label ?? '';
+    if (over) return tr('{0} is over', { 0: name });
+    if (inBody) return tr('{0}: {1}', { 0: name, 1: phase });
+    if (late) return tr('{0}: {1} until {2}', { 0: name, 1: phase, 2: clockBy(latest, now) });
+    return tr('{0}: {1}, ends around {2}', { 0: name, 1: phase, 2: clockBy(end, now) });
+}
+
+/** The same without its name, under the name of a dose: "wearing off, until about 22:20". */
+export function whereNote({ end, latest, late, over, inBody, phase }: Where, now: number): string {
+    if (over) return tr('over');
+    if (inBody) return phase;
+    if (late) return tr('{0} until {1}', { 0: phase, 1: clockBy(latest, now) });
+    return tr('{0}, until about {1}', { 0: phase, 1: clockBy(end, now) });
 }
 
 /** A dose logged a moment ago can carry a time a little ahead of the page's
@@ -152,6 +197,45 @@ export interface ChartMark {
     note?: string;
 }
 
+/** Where a time and a level fall, on a plot this wide with its baseline here
+ *  and its top line this high. */
+function scalesOf(start: number, end: number, plotW: number, base: number, top: number) {
+    const y = (lvl: number) => base - lvl * (base - TOP - 8);
+    return { x: (t: number) => LEFT + ((t - start) / (end - start)) * plotW, y, yc: (lvl: number) => y(lvl / top) };
+}
+
+const pathOf = (ps: Piece[]) =>
+    ps
+        .map((p, k) => {
+            if ('line' in p) return `${k ? 'L' : 'M'}${p.line[0][0]} ${p.line[0][1]} L${p.line[1][0]} ${p.line[1][1]}`;
+            const [s, c1, c2, e] = p.cubic;
+            return `${k ? '' : `M${s[0]} ${s[1]} `}C${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${e[0]} ${e[1]}`;
+        })
+        .join(' ');
+
+/** One thing's curve with its wash and its shade. They're worked out when the
+ *  doses or the chart's size change, not again with every move along it:
+ *  after many drinks in a night, the reading would lag behind the finger. */
+function StackCurve({ ds, start, end, plotW, base, top, withShade, fillOpacity, delay, height }: { ds: ChartDose[]; start: number; end: number; plotW: number; base: number; top: number; withShade: boolean; fillOpacity: number; delay: number; height: number }) {
+    const drawn = useMemo(() => {
+        const { x, yc } = scalesOf(start, end, plotW, base, top);
+        const ps = stackPieces(ds, x, yc, end);
+        if (!ps.length) return null;
+        const d = pathOf(ps);
+        // The area under the curve down to the baseline, even when it's cut off mid-curve at the right edge.
+        const firstPt = 'line' in ps[0] ? ps[0].line[0] : ps[0].cubic[0];
+        const last = ps[ps.length - 1];
+        const lastPt = 'line' in last ? last.line[1] : last.cubic[3];
+        const shade = withShade ? stackShade(ds, x, yc, end) : [];
+        return {
+            d,
+            fillD: `${d} L${lastPt[0]} ${base} L${firstPt[0]} ${base} Z`,
+            shadeD: shade.length ? `${pathOf(shade)} Z` : undefined,
+        };
+    }, [ds, start, end, plotW, base, top, withShade]);
+    return drawn && <DrawnCurve {...drawn} color={ds[0].color} fillOpacity={fillOpacity} delay={delay} height={height} />;
+}
+
 export function SessionChart({ doses, now, height = H0, corner, marks }: { doses: ChartDose[]; now: number; height?: number; corner?: ReactNode; marks?: ChartMark[] }) {
     const H = Math.max(120, Math.round(height));
     const BASE = H - 36;
@@ -162,41 +246,28 @@ export function SessionChart({ doses, now, height = H0, corner, marks }: { doses
     const scrub = useScrub();
     // The dashed line for drugs of one kind is off until turned on in Settings.
     const together0 = useFeature('together');
+    // So is the shade after a curve, which makes the chart longer.
+    const withShade = useFeature('shade');
+    // By what the doses say: the page hands over a new list each time it's
+    // drawn, and it's drawn with every letter typed into the session's notes.
+    const groups = useMemo(() => stacks(doses), [JSON.stringify(doses)]); // eslint-disable-line react-hooks/exhaustive-deps
     if (!doses.length) return null;
 
     // The span shown, each curve and the clock times are lib/curve.ts's, as
     // the night's picture draws them.
-    const night = nightSpan(doses, now);
+    const night = nightSpan(doses, now, withShade);
     const { first, start, end } = night;
 
     const plotW = W - LEFT - RIGHT;
-    const x = (t: number) => LEFT + ((t - start) / (end - start)) * plotW;
-    const y = (lvl: number) => BASE - lvl * (BASE - TOP - 8);
     // Doses of one thing are one curve, their levels added; the curves are
     // scaled so the tallest stack fits under the top line.
-    const groups = stacks(doses);
     const together = together0 ? loads(doses) : [];
     const top = chartTop(doses, together0, end);
-    const yc = (lvl: number) => y(lvl / top);
+    const { x, y, yc } = scalesOf(start, end, plotW, BASE, top);
 
     /** A stack's curve as pieces, stopped at the chart's right edge, so a
      *  point on it can be found as well as drawn without running off-chart. */
     const pieces = (ds: ChartDose[]): Piece[] => stackPieces(ds, x, yc, end);
-    const path = (ps: Piece[]) =>
-        ps
-            .map((p, k) => {
-                if ('line' in p) return `${k ? 'L' : 'M'}${p.line[0][0]} ${p.line[0][1]} L${p.line[1][0]} ${p.line[1][1]}`;
-                const [s, c1, c2, e] = p.cubic;
-                return `${k ? '' : `M${s[0]} ${s[1]} `}C${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${e[0]} ${e[1]}`;
-            })
-            .join(' ');
-    /** Area under a curve down to the baseline, even when clipped mid-curve at the right edge. */
-    const fillPath = (ps: Piece[], d: string) => {
-        const firstPt = 'line' in ps[0] ? ps[0].line[0] : ps[0].cubic[0];
-        const last = ps[ps.length - 1];
-        const lastPt = 'line' in last ? last.line[1] : last.cubic[3];
-        return `${d} L${lastPt[0]} ${BASE} L${firstPt[0]} ${BASE} Z`;
-    };
 
     const span = end - start;
     // The time the session began, under its first dot; hours too close to it make way.
@@ -258,23 +329,21 @@ export function SessionChart({ doses, now, height = H0, corner, marks }: { doses
                             </text>
                         ))}
                     <g clipPath={`url(#plot-${plotClip})`}>
-                        {groups.map(ds => {
-                            if (!ds.some(d => d.course)) return null;
-                            const ps = pieces(ds);
-                            if (!ps.length) return null;
-                            const d = path(ps);
-                            return (
-                                <DrawnCurve
-                                    key={ds[0].id}
-                                    d={d}
-                                    fillD={fillPath(ps, d)}
-                                    color={ds[0].color}
-                                    fillOpacity={cx === null ? 0.1 : 0.07}
-                                    delay={(order.get(ds[0].id) ?? 0) + 60}
-                                    height={H}
-                                />
-                            );
-                        })}
+                        {groups.map(ds => (
+                            <StackCurve
+                                key={ds[0].id}
+                                ds={ds}
+                                start={start}
+                                end={end}
+                                plotW={plotW}
+                                base={BASE}
+                                top={top}
+                                withShade={withShade}
+                                fillOpacity={cx === null ? 0.1 : 0.07}
+                                delay={(order.get(ds[0].id) ?? 0) + 60}
+                                height={H}
+                            />
+                        ))}
                         {/* Different drugs of one kind at work together: their sum, dashed,
                             over their own curves. */}
                         {together.map(l => {
@@ -283,7 +352,7 @@ export function SessionChart({ doses, now, height = H0, corner, marks }: { doses
                             return (
                                 <path
                                     key={l.kind}
-                                    d={path(ps)}
+                                    d={pathOf(ps)}
                                     fill="none"
                                     stroke={loadColor(l.kind)}
                                     strokeWidth={2}

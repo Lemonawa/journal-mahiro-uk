@@ -610,6 +610,14 @@ select:focus-visible,
             0 100%,
             0 100%;
     }
+    /* While its line is a curve (components/CurveLine.tsx) it's drawn over
+       the field, and the field's own is put away: inked, as it was taken. */
+    .input-base[data-lifted] {
+        background-image: none;
+        background-position:
+            0 100%,
+            0 100%;
+    }
     .input-base:disabled {
         color: var(--text-muted);
         cursor: not-allowed;

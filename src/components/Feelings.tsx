@@ -108,8 +108,9 @@ function MarkRail({ value, onChange }: { value: string | undefined; onChange: (r
 export function Feelings({ s, sessions, live }: { s: Session; sessions: Session[]; live: boolean }) {
     const { feels, add, remove } = useFeels();
     const mine = feelsOf(s, sessions, feels);
-    // While the session is going, the rail is there to be touched; once it's
-    // over, a feeling is filled in afterwards, on asking, with its time.
+    // On one session's page a feeling is noted as it's felt (`live`;
+    // pages/Journal.tsx says which), and the rail is there to be touched. On any
+    // other, over or not, it's filled in afterwards, on asking, with its time.
     const [open, setOpen] = useState(false);
     const [rating, setRating] = useState<string>();
     const [note, setNote] = useState('');
@@ -126,6 +127,8 @@ export function Feelings({ s, sessions, live }: { s: Session; sessions: Session[
         setOpen(false);
     };
     const writing = live || open;
+    // Nothing can have been felt yet along one that hasn't begun.
+    if (!live && !mine.length && s.start > Date.now()) return null;
     return (
         <section className="mt-8">
             <h2 className="group-heading mb-2">{tr('Along the way')}</h2>
