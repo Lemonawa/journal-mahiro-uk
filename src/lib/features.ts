@@ -21,6 +21,7 @@ export type Feature =
     | 'lingering'
     | 'patterns'
     | 'products'
+    | 'packs'
     | 'paracetamol'
     | 'now'
     | 'doseLink'
@@ -49,6 +50,7 @@ export const FEATURES: { group: string; items: { id: Feature; label: string; say
             { id: 'medicines', label: 'Daily medicines', says: 'They’re treated as already taken in the mix checker, on substance pages and in the dose form.' },
             { id: 'lingering', label: 'Drugs still active', says: 'A dose from a few days ago is still checked against new doses while it’s in your body.' },
             { id: 'products', label: 'Products with several ingredients', says: 'A product’s ingredients are entered once from the box. After that, logging how many you took counts each ingredient.' },
+            { id: 'packs', label: 'Dose packs', says: 'Group doses you regularly take together into a pack, so you can pick and log them all at once.' },
             { id: 'paracetamol', label: 'Paracetamol’s total', says: 'Paracetamol is added up over 24 hours, with a warning past 4 g.' },
         ],
     },

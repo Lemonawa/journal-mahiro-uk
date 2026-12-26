@@ -60,6 +60,7 @@ export type SettingsSub =
     | 'language'
     | 'weight'
     | 'medicines'
+    | 'packs'
     | 'privacy'
     | 'features'
     | 'disclaimer'
@@ -87,6 +88,7 @@ const SETTINGS_SUBS: readonly SettingsSub[] = [
     'language',
     'weight',
     'medicines',
+    'packs',
     'privacy',
     'features',
     'disclaimer',

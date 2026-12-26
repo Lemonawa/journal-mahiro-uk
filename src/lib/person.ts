@@ -12,7 +12,10 @@ import { kv } from './kv';
    - products with more than one ingredient (a cold medicine), as read off
      the box, so so many tablets are logged as so much of each; and liquids
      a dose too small to weigh was dissolved in (components/Volumetric.tsx),
-     a product of one part taken by the mL.
+     a product of one part taken by the mL;
+   - dose packs: medicines or doses regularly taken together (e.g. morning
+     or bedtime doses), each with its own route and usual amount, so they
+     can be picked and logged all at once.
 
    Each entry carries when it last changed, and one taken away stays as a
    mark that it was, so two devices merge to the later of the two. */
@@ -55,16 +58,41 @@ export interface Product {
     gone?: boolean;
 }
 
+export interface PackItem {
+    /** The catalogue id, or the name as typed. */
+    substance: string;
+    /** Its name as it was when added, shown where the catalogue isn't loaded. */
+    name: string;
+    /** How it's taken, e.g. 'Oral', 'Sublingual'. */
+    route: string;
+    /** Usual amount (pure amount when `purity` is set); null when left optional. */
+    dose: number | null;
+    unit: string;
+    /** The amount is a guess. */
+    estimate?: boolean;
+    /** How pure it was, in percent (0 < purity < 100), where known or tested. */
+    purity?: number;
+}
+
+export interface Pack {
+    id: string;
+    name: string;
+    items: PackItem[];
+    at: number;
+    gone?: boolean;
+}
+
 export interface Person {
     v: 1;
     medicines: Record<string, Medicine>;
     limits: Record<string, Limit>;
     products: Record<string, Product>;
+    packs: Record<string, Pack>;
 }
 
 const KEY = 'journal.person.v1';
 
-export const emptyPerson = (): Person => ({ v: 1, medicines: {}, limits: {}, products: {} });
+export const emptyPerson = (): Person => ({ v: 1, medicines: {}, limits: {}, products: {}, packs: {} });
 
 /** Ingredients a product kept by name that the catalogue has since added. */
 const RENAMED: Record<string, string> = { Chlorphenamine: 'chlorphenamine', Guaifenesin: 'guaifenesin' };
@@ -102,6 +130,28 @@ export function cleanPerson(raw: unknown): Person {
             per: typeof x.per === 'string' ? x.per : 'tablet',
             parts,
             ...(typeof x.route === 'string' && x.route ? { route: x.route } : {}),
+            at: x.at,
+            ...(x.gone ? { gone: true } : {}),
+        };
+    }
+    for (const [id, pk] of Object.entries(obj(r.packs))) {
+        const x = pk as Pack;
+        if (!x || !num(x.at) || typeof x.name !== 'string') continue;
+        const items: PackItem[] = (Array.isArray(x.items) ? x.items : [])
+            .filter(q => q && typeof q.substance === 'string' && q.substance.trim() && typeof q.name === 'string' && (q.dose === null || q.dose === undefined || (num(q.dose) && q.dose >= 0)))
+            .map(q => ({
+                substance: RENAMED[q.substance] ?? q.substance,
+                name: q.name,
+                route: typeof q.route === 'string' && q.route.trim() ? q.route : 'Oral',
+                dose: num(q.dose) ? q.dose : null,
+                unit: typeof q.unit === 'string' && q.unit.trim() ? q.unit : 'mg',
+                ...(q.estimate ? { estimate: true } : {}),
+                ...(num(q.purity) && q.purity > 0 && q.purity < 100 ? { purity: q.purity } : {}),
+            }));
+        out.packs[id] = {
+            id,
+            name: x.name,
+            items,
             at: x.at,
             ...(x.gone ? { gone: true } : {}),
         };
@@ -147,7 +197,11 @@ export function onPersonChange(f: () => void): () => void {
 }
 
 /** Whether there's anything in it worth sending to the account. */
-export const personIsEmpty = (p: Person) => !Object.keys(p.medicines).length && !Object.keys(p.limits).length && !Object.keys(p.products).length;
+export const personIsEmpty = (p: Person) =>
+    !Object.keys(p.medicines).length &&
+    !Object.keys(p.limits).length &&
+    !Object.keys(p.products).length &&
+    !Object.keys(p.packs ?? {}).length;
 
 function later<T extends { at: number }>(local: Record<string, T>, remote: Record<string, T>): Record<string, T> {
     const out: Record<string, T> = { ...remote };
@@ -155,12 +209,18 @@ function later<T extends { at: number }>(local: Record<string, T>, remote: Recor
     return out;
 }
 
-/** Two devices' copies as one: for each medicine, limit and product, the
- *  one changed last (the account's on a tie). */
+/** Two devices' copies as one: for each medicine, limit, product and pack,
+ *  the one changed last (the account's on a tie). */
 export function mergePerson(local: Person | null | undefined, remote: Person | null | undefined): Person {
     const l = local ?? emptyPerson();
     const r = remote ?? emptyPerson();
-    return { v: 1, medicines: later(l.medicines, r.medicines), limits: later(l.limits, r.limits), products: later(l.products, r.products) };
+    return {
+        v: 1,
+        medicines: later(l.medicines, r.medicines),
+        limits: later(l.limits, r.limits),
+        products: later(l.products, r.products),
+        packs: later(l.packs ?? {}, r.packs ?? {}),
+    };
 }
 
 /** The medicines taken every day, newest first. */
@@ -173,6 +233,12 @@ export const medicinesOf = (p: Person): { id: string; name: string }[] =>
 /** The products kept, by name. */
 export const productsOf = (p: Person): Product[] =>
     Object.values(p.products)
+        .filter(x => !x.gone)
+        .sort((a, b) => a.name.localeCompare(b.name));
+
+/** The dose packs kept, by name. */
+export const packsOf = (p: Person): Pack[] =>
+    Object.values(p.packs ?? {})
         .filter(x => !x.gone)
         .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -199,5 +265,12 @@ export function usePerson() {
         const p = person.products[id];
         if (p) commit({ ...person, products: { ...person.products, [id]: { ...p, parts: [], gone: true, at: Date.now() } } });
     }, []);
-    return { person: snapshot, setMedicine, setLimit, saveProduct, removeProduct };
+    const savePack = useCallback((p: Omit<Pack, 'at'>) => {
+        commit({ ...person, packs: { ...(person.packs ?? {}), [p.id]: { ...p, at: Date.now() } } });
+    }, []);
+    const removePack = useCallback((id: string) => {
+        const p = person.packs?.[id];
+        if (p) commit({ ...person, packs: { ...(person.packs ?? {}), [id]: { ...p, items: [], gone: true, at: Date.now() } } });
+    }, []);
+    return { person: snapshot, setMedicine, setLimit, saveProduct, removeProduct, savePack, removePack };
 }

@@ -34,8 +34,9 @@ import { SettingsTile } from '../components/SettingsTile';
 import { Link } from '../components/Link';
 import { keepsOffline } from '../lib/offline';
 import { isZh, phraseList, tr } from '../lib/i18n';
-import { cleanPerson, importPerson, medicinesOf, personIsEmpty, usePerson } from '../lib/person';
+import { cleanPerson, importPerson, medicinesOf, packsOf, personIsEmpty, usePerson } from '../lib/person';
 import { MedicinesPage } from './Medicines';
+import { PacksPage } from './Packs';
 import { PrivacyPage } from './Privacy';
 import { FeaturesPage } from './Features';
 import { useFeatures } from '../lib/features';
@@ -170,6 +171,7 @@ export function Settings({ sub }: { sub?: SettingsSub }) {
     const language = useLang();
     const { person } = usePerson();
     const medCount = medicinesOf(person).length;
+    const packCount = packsOf(person).length;
     const features = useFeatures();
 
     const doExport = () => {
@@ -410,6 +412,13 @@ export function Settings({ sub }: { sub?: SettingsSub }) {
                         onClick={() => open('medicines')}
                     />
                 )}
+                {features.on('packs') && (
+                    <NavRow
+                        label={tr('Dose packs')}
+                        value={packCount ? String(packCount) : tr('None')}
+                        onClick={() => open('packs')}
+                    />
+                )}
                 <NavRow label={tr('Features')} value={features.off ? tr('{0} off', { 0: features.off }) : tr('All on')} onClick={() => open('features')} />
                 <NavRow label={tr('Lock and privacy')} value={lockState() === 'open' ? tr('Locked') : undefined} onClick={() => open('privacy')} />
             </div>
@@ -579,6 +588,7 @@ export function Settings({ sub }: { sub?: SettingsSub }) {
     if (sub === 'passkeys') return <PasskeysPage />;
     if (sub === 'weight') return <WeightPage />;
     if (sub === 'medicines') return <MedicinesPage />;
+    if (sub === 'packs') return <PacksPage />;
     if (sub === 'privacy') return <PrivacyPage />;
     if (sub === 'features') return <FeaturesPage />;
     if (sub === 'essay') return <EssayPage />;

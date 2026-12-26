@@ -43,7 +43,9 @@ import { SHORTER, SubstanceInterval, dayNumber } from '../components/UsageTrend'
 import { trendOf } from '../lib/intervals';
 import { JournalOverview, OverviewWeight } from '../components/JournalOverview';
 import { ShareNight } from '../components/ShareNight';
+import { PackEditor, PackForm } from '../components/PackForm';
 import { ProductForm } from '../components/ProductForm';
+import { packFromSession } from '../lib/packs';
 import { LimitEditor, ParacetamolLine, PatternNotes } from '../components/JournalNotes';
 import { Link } from '../components/Link';
 import PageHeader, { WIDE_COLUMN, headerAction, headerActionAccent } from '../components/PageHeader';
@@ -270,6 +272,7 @@ function DoseRow({
     onToggle,
     color,
     inProduct = false,
+    showRoute = false,
     status,
 }: {
     i: Ingestion;
@@ -278,8 +281,10 @@ function DoseRow({
     open: boolean;
     onToggle: () => void;
     color: string;
-    /** One ingredient of a product: the product's header says how, when and what. */
+    /** One ingredient of a product or item of a pack: the header says when and what. */
     inProduct?: boolean;
+    /** Shown under the name inside a group whose items have different routes. */
+    showRoute?: boolean;
     /** Where this substance is now, in words, in a session still going. */
     status?: { note: string; over: boolean };
 }) {
@@ -316,6 +321,7 @@ function DoseRow({
                             {i.note && <span className="truncate max-w-[14rem]">{i.note}</span>}
                         </span>
                     )}
+                    {inProduct && showRoute && <span className={`mt-0.5 block text-xs ${muted}`}>{roaName(i.route)}</span>}
                 </span>
                 <span className={`shrink-0 text-sm tabular-nums ${i.dose != null ? `${on} font-medium` : muted}`}>{amountOf(i)}</span>
                 <ChevronDown size={16} className={`chev ${muted} mt-0.5 shrink-0 ${open ? 'rotate-180' : ''}`} />
@@ -380,10 +386,12 @@ function DoseList({
     for (const i of [...doses].sort((a, b) => b.time - a.time)) {
         const last = groups[groups.length - 1];
         const head = last?.[0];
-        if (head && i.note && head.note === i.note && head.route === i.route && Math.abs(head.time - i.time) < 60_000) last.push(i);
+        // Same-route product/pack doses group within 60 s; mixed-route pack doses
+        // only group when logged together at the same moment (< 1 s apart).
+        if (head && i.note && head.note === i.note && Math.abs(head.time - i.time) < (head.route === i.route ? 60_000 : 1_000)) last.push(i);
         else groups.push([i]);
     }
-    const row = (i: Ingestion, inProduct = false) => (
+    const row = (i: Ingestion, inProduct = false, showRoute = false) => (
         <DoseRow
             key={i.id}
             i={i}
@@ -391,6 +399,7 @@ function DoseList({
             byId={byId}
             color={color(i.substance)}
             inProduct={inProduct}
+            showRoute={showRoute}
             status={statuses?.get(i.substance)}
             open={openRow === i.id}
             onToggle={() => setOpenRow(o => (o === i.id ? null : i.id))}
@@ -398,22 +407,25 @@ function DoseList({
     );
     return (
         <div className="settings-section">
-            {groups.map(g =>
-                g.length === 1 ? (
-                    row(g[0])
-                ) : (
+            {groups.map(g => {
+                if (g.length === 1) return row(g[0]);
+                const sameRoute = g.every(x => x.route === g[0].route);
+                const start = Math.min(...g.map(i => i.time));
+                const end = Math.max(0, ...g.map(i => i.end ?? 0));
+                return (
                     <div key={g[0].id} className="pt-2 pb-1.5">
-                        {/* The product, on the same line as the names under it start. */}
+                        {/* The product or pack, on the same line as the names under it start. */}
                         <div className="flex items-baseline justify-between gap-3 ps-[1.375rem] pe-7 pb-0.5">
                             <span className={`text-sm font-medium ${on} [overflow-wrap:anywhere]`}>{g[0].note}</span>
                             <span className={`shrink-0 text-xs tabular-nums ${muted}`}>
-                                {clock(Math.min(...g.map(i => i.time)))}&ensp;{roaName(g[0].route)}
+                                {end > start ? `${clock(start)}–${clock(end)}` : clock(start)}
+                                {sameRoute ? <>&ensp;{roaName(g[0].route)}</> : null}
                             </span>
                         </div>
-                        {[...g].sort((a, b) => a.time - b.time).map(i => row(i, true))}
+                        {[...g].sort((a, b) => a.time - b.time).map(i => row(i, true, !sameRoute))}
                     </div>
-                ),
-            )}
+                );
+            })}
         </div>
     );
 }
@@ -648,6 +660,8 @@ function JournalHome({ index, byId, view, selected }: { index: IndexEntry[] | nu
     // The form for a product with several ingredients, in the dose form's
     // place: true, or the id of the one to open on (a liquid the form offered).
     const [product, setProduct] = useState<boolean | string>(false);
+    // The form for a dose pack, in the dose form's place: true, or the pack's id.
+    const [pack, setPack] = useState<boolean | string>(false);
     const [onlyStarred, setOnlyStarred] = useState(false);
     const levelsOn = useFeature('levels');
     const [matrix, setMatrix] = useState<ComboMatrix>();
@@ -761,8 +775,11 @@ function JournalHome({ index, byId, view, selected }: { index: IndexEntry[] | nu
                                 className={`${adding ? headerAction : headerActionAccent} tap-target`}
                                 aria-expanded={adding}
                                 onClick={() => {
+                                    if (!adding) {
+                                        setProduct(false);
+                                        setPack(false);
+                                    }
                                     setAdding(a => !a);
-                                    setProduct(false);
                                 }}
                             >
                                 {adding ? <Close size={16} /> : <Plus size={16} />}
@@ -800,13 +817,39 @@ function JournalHome({ index, byId, view, selected }: { index: IndexEntry[] | nu
                                 />
                             </div>
                         )}
-                        {addingKept && !product && (
+                        {addingKept && pack && (
+                            <div className="pb-8">
+                                <PackForm
+                                    index={index}
+                                    byId={byId}
+                                    initial={typeof pack === 'string' ? pack : undefined}
+                                    onLog={doses => {
+                                        doses.forEach(d => saveDose(d));
+                                        if (doses.some(d => !d.who && isHrt(d.substance))) {
+                                            sparkleFrom(document.activeElement);
+                                            toast(tr('Dose logged.'));
+                                        }
+                                        setAdding(false);
+                                        toPageTop();
+                                    }}
+                                    onCancel={() => setPack(false)}
+                                />
+                            </div>
+                        )}
+                        {addingKept && !product && !pack && (
                             <div className="pb-8">
                                 <IngestionForm
                                     index={index}
                                     byId={byId}
                                     initial={prefill ?? undefined}
-                                    onProduct={id => setProduct(id ?? true)}
+                                    onProduct={id => {
+                                        setPack(false);
+                                        setProduct(id ?? true);
+                                    }}
+                                    onPack={id => {
+                                        setProduct(false);
+                                        setPack(id ?? true);
+                                    }}
                                     onSave={i => {
                                         saveDose(i);
                                         if (isHrt(i.substance)) {
@@ -841,7 +884,15 @@ function JournalHome({ index, byId, view, selected }: { index: IndexEntry[] | nu
                                 <p className={`mt-1 text-sm ${muted} max-w-xs`}>
                                     {tr('Log what you take and when. You’ll be warned if you redose too soon or take things that don’t mix. Your journal stays on this device unless you sign up to sync it.')}
                                 </p>
-                                <button type="button" className="btn-primary mt-5" onClick={() => setAdding(true)}>
+                                <button
+                                    type="button"
+                                    className="btn-primary mt-5"
+                                    onClick={() => {
+                                        setProduct(false);
+                                        setPack(false);
+                                        setAdding(true);
+                                    }}
+                                >
                                     {tr('Log a dose')}
                                 </button>
                                 {/* From the very first visit, while there's little to move. */}
@@ -1007,8 +1058,10 @@ function SessionPage({ id, index, byId, pane }: { id: string; index: IndexEntry[
     // In the Log's right-hand pane: its own column, no way back, no title-bar lights.
     const column = pane ? 'w-full px-8' : WIDE_COLUMN;
     const { data, add, setMeta } = useJournal();
+    const { savePack } = usePerson();
     const saveDose = useSaveDose();
     const nowOn = useFeature('now');
+    const packsOn = useFeature('packs');
     const { others: allOthers } = useOthers();
     const now = useNow();
     const sessions = useMemo(() => sessionsOf(data.ingestions), [data.ingestions]);
@@ -1049,6 +1102,14 @@ function SessionPage({ id, index, byId, pane }: { id: string; index: IndexEntry[
     const addingKept = useKept(adding);
     // The form for a product with several ingredients, in the dose form's place.
     const [product, setProduct] = useState<boolean | string>(false);
+    // The form for a dose pack, in the dose form's place.
+    const [pack, setPack] = useState<boolean | string>(false);
+    // Saving this session's doses as a new pack.
+    const [savingPack, setSavingPack] = useState(false);
+    const [savePackSeq, setSavePackSeq] = useState(0);
+    const savingPackKept = useKept(savingPack);
+    const [savedPackName, setSavedPackName] = useState<string | null>(null);
+    const sessionPackItems = useMemo(() => (s ? packFromSession(s.ingestions, byId) : []), [s, byId]);
     const [openRow, setOpenRow] = useState<string | null>(null);
     const picturesOn = usePictures();
     const pictureStyle = usePictureStyle();
@@ -1199,8 +1260,11 @@ function SessionPage({ id, index, byId, pane }: { id: string; index: IndexEntry[
                             className={`${adding ? headerAction : headerActionAccent} tap-target`}
                             aria-expanded={adding}
                             onClick={() => {
+                                if (!adding) {
+                                    setProduct(false);
+                                    setPack(false);
+                                }
                                 setAdding(a => !a);
-                                setProduct(false);
                             }}
                         >
                             {adding ? <Close size={16} /> : <Plus size={16} />}
@@ -1231,14 +1295,42 @@ function SessionPage({ id, index, byId, pane }: { id: string; index: IndexEntry[
                                 />
                             </div>
                         )}
-                        {addingKept && !product && (
+                        {addingKept && pack && (
+                            <div className="pt-2 pb-8">
+                                <PackForm
+                                    index={index}
+                                    byId={byId}
+                                    initial={typeof pack === 'string' ? pack : undefined}
+                                    initialTime={live ? Date.now() : s.end + 30 * 60_000}
+                                    joinByDefault
+                                    onLog={doses => {
+                                        doses.forEach(d => saveDose(d));
+                                        if (doses.some(d => !d.who && isHrt(d.substance))) {
+                                            sparkleFrom(document.activeElement);
+                                            toast(tr('Dose logged.'));
+                                        }
+                                        setAdding(false);
+                                        toPageTop();
+                                    }}
+                                    onCancel={() => setPack(false)}
+                                />
+                            </div>
+                        )}
+                        {addingKept && !product && !pack && (
                             <div className="pt-2 pb-8">
                                 <IngestionForm
                                     index={index}
                                     byId={byId}
                                     initial={{ time: live ? Date.now() : s.end + 30 * 60_000 }}
                                     joinByDefault
-                                    onProduct={id => setProduct(id ?? true)}
+                                    onProduct={id => {
+                                        setPack(false);
+                                        setProduct(id ?? true);
+                                    }}
+                                    onPack={id => {
+                                        setProduct(false);
+                                        setPack(id ?? true);
+                                    }}
                                     onSave={i => {
                                         saveDose(i);
                                         if (isHrt(i.substance)) {
@@ -1274,6 +1366,50 @@ function SessionPage({ id, index, byId, pane }: { id: string; index: IndexEntry[
                         color={color}
                         statuses={live ? new Map(whereEach(chartDoses(s, details, color), now).map(w => [w.d.group ?? w.d.id, { note: whereNote(w, now), over: w.over }])) : undefined}
                     />
+                    {packsOn && sessionPackItems.length >= 2 && (
+                        <div className="mt-2.5">
+                            {!savingPack && (
+                                <p className="text-xs">
+                                    <button
+                                        type="button"
+                                        className="link-button !text-[var(--text-muted)]"
+                                        onClick={() => {
+                                            setSavePackSeq(n => n + 1);
+                                            setSavedPackName(null);
+                                            setSavingPack(true);
+                                        }}
+                                    >
+                                        {tr('Save these doses as a pack')}
+                                    </button>
+                                </p>
+                            )}
+                            {savedPackName && !savingPack && (
+                                <p className={`mt-1.5 text-xs ${muted}`} role="status">
+                                    {tr('Saved as “{0}”.', { 0: savedPackName })}
+                                </p>
+                            )}
+                            <div className="disclosure disclosure-bleed" data-open={savingPack} {...(savingPack ? {} : { inert: '' })}>
+                                <div className="disclosure-inner">
+                                    {savingPackKept && (
+                                        <div className="pt-3 pb-2">
+                                            <PackEditor
+                                                key={savePackSeq}
+                                                index={index}
+                                                byId={byId}
+                                                initial={{ name: meta.title ?? '', items: sessionPackItems }}
+                                                onSave={saved => {
+                                                    savePack(saved);
+                                                    setSavingPack(false);
+                                                    setSavedPackName(saved.name);
+                                                }}
+                                                onCancel={() => setSavingPack(false)}
+                                            />
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
                 </section>
 
                 {/* Friends' doses, logged with the dose form's Taken by: each under their name. */}

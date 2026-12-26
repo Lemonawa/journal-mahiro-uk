@@ -20,13 +20,14 @@ import { CareNote } from './CareNote';
 import { isCareSearch } from '../lib/care';
 import { WaitMark } from './Waiting';
 import Switch from './Switch';
-import { Alert, ChevronDown, Clock, Trash } from './icons';
+import { Alert, ChevronDown, Clock, Plus, Trash } from './icons';
 import { dateLocale, phraseList, tr } from '../lib/i18n';
 import { RouteName } from './RouteName';
 import { ClockDial } from './ClockDial';
 import { headerAction, headerActionAccent } from './PageHeader';
 import { LINGER_DAYS, PARACETAMOL, PARACETAMOL_DAY_MG, PARACETAMOL_SOURCE, lastNightOf, lastTaken, lastTime, lingering, nightTotal, paracetamolMg, sessionEnd, takenAs } from '../lib/advice';
-import { medicinesOf, productsOf, usePerson } from '../lib/person';
+import { medicinesOf, packsOf, productsOf, usePerson } from '../lib/person';
+import { packSummary, searchPacks } from '../lib/packs';
 import { knownWhat, searchKnownProducts } from '../lib/products';
 import { LastTimeNote, gramsText } from './JournalNotes';
 import { Link } from './Link';
@@ -119,6 +120,7 @@ export function IngestionForm({
     onCancel,
     onDelete,
     onProduct,
+    onPack,
     joinByDefault,
 }: {
     index: IndexEntry[] | null;
@@ -132,6 +134,8 @@ export function IngestionForm({
     /** Opens the form for a product with several ingredients instead, or
      *  for one kept liquid of this substance, measured in mL. */
     onProduct?: (id?: string) => void;
+    /** Opens the form for a pack of doses regularly taken together. */
+    onPack?: (id?: string) => void;
     /** Opened from inside a session to add to it: "Start a new session"
      *  starts off, so the dose joins that session unless it's turned on. */
     joinByDefault?: boolean;
@@ -270,6 +274,9 @@ export function IngestionForm({
         () => (entry && !editing && onProduct && feat.on('products') ? productsOf(person).filter(p => p.per === 'mL' && p.parts.some(q => q.substance === entry.id)) : []),
         [entry, editing, onProduct, feat.on, person],
     );
+    // Packs of doses regularly taken together (components/PackForm.tsx).
+    const packs = useMemo(() => (!editing && onPack && feat.on('packs') ? packsOf(person) : []), [editing, onPack, feat.on, person]);
+    const packHits = useMemo(() => (q.trim() && packs.length ? searchPacks(packs, q, byId).slice(0, 4) : []), [packs, q, byId]);
     const older = useMemo(
         () => (!feat.on('lingering') ? [] : [...new Set(data.ingestions.filter(i => i.id !== editing?.id && time - i.time > DAY && time - i.time <= LINGER_DAYS * DAY).map(i => i.substance))]),
         [data.ingestions, editing?.id, time, feat.on],
@@ -500,7 +507,7 @@ export function IngestionForm({
     const names = useMemo(() => namesOf(data.others ?? []), [data.others]);
     const swallowed = /^oral$/i.test(route);
     const endOk = end == null || end > time;
-    const canSave = !!name && doseOk && Number.isFinite(time) && endOk;
+    const canSave = !!name && doseOk && Number.isFinite(time) && endOk && (!naming || !!who.trim());
 
     const save = () => {
         if (!canSave) return;
@@ -573,41 +580,96 @@ export function IngestionForm({
                             placeholder={tr('Name or street name')}
                             autoFocus
                         />
-                        {!q.trim() && lately.length > 0 && (
-                            <div className="mt-3 flex flex-wrap gap-2">
-                                {lately.map(l => (
+                        {!q.trim() && packs.length > 0 && (
+                            <div className="mt-3">
+                                <span className={label}>{tr('Packs')}</span>
+                                <div className="flex flex-wrap gap-2">
+                                    {packs.map(p => (
+                                        <button
+                                            type="button"
+                                            key={p.id}
+                                            className="chip chip-static gap-1.5 text-[var(--text)] hover:bg-[var(--surface-hover)]"
+                                            onClick={() => onPack!(p.id)}
+                                        >
+                                            {p.name}
+                                            <span className="font-normal tabular-nums text-[var(--text-muted)]">{p.items.length}</span>
+                                        </button>
+                                    ))}
                                     <button
                                         type="button"
-                                        key={l.substance}
-                                        className="chip chip-static gap-1.5 text-[var(--text)] hover:bg-[var(--surface-hover)]"
-                                        onClick={() => {
-                                            if (byId.get(l.substance)) setSubstance(l.substance);
-                                            else setCustom(l.last.name);
-                                            setRoute(l.last.route);
-                                            setDoseText(l.last.dose != null ? String(l.last.dose) : '');
-                                            setUnit(l.last.unit);
-                                            setEstimate(l.last.estimate);
-                                        }}
+                                        className="chip chip-on hover:bg-[var(--accent-subtle)]"
+                                        onClick={() => onPack!('new')}
                                     >
-                                        {l.name}
-                                        {l.last.dose != null && (
-                                            <span className="font-normal tabular-nums text-[var(--text-muted)]">
-                                                {l.last.estimate ? '~' : ''}
-                                                {fmtDose(l.last.dose)} {unitText(l.last.unit)}
-                                            </span>
-                                        )}
+                                        <Plus size={14} strokeWidth={2} />
+                                        {tr('New pack')}
                                     </button>
-                                ))}
+                                </div>
                             </div>
                         )}
-                        {!q.trim() && onProduct && feat.on('products') && (
-                            <button type="button" className="link-button mt-3 block text-sm" onClick={() => onProduct()}>
-                                {tr('A product with several ingredients')}
-                            </button>
+                        {!q.trim() && lately.length > 0 && (
+                            <div className="mt-3">
+                                {packs.length > 0 && <span className={label}>{tr('Recently logged')}</span>}
+                                <div className="flex flex-wrap gap-2">
+                                    {lately.map(l => (
+                                        <button
+                                            type="button"
+                                            key={l.substance}
+                                            className="chip chip-static gap-1.5 text-[var(--text)] hover:bg-[var(--surface-hover)]"
+                                            onClick={() => {
+                                                if (byId.get(l.substance)) setSubstance(l.substance);
+                                                else setCustom(l.last.name);
+                                                setRoute(l.last.route);
+                                                setDoseText(l.last.dose != null ? String(l.last.dose) : '');
+                                                setUnit(l.last.unit);
+                                                setEstimate(l.last.estimate);
+                                            }}
+                                        >
+                                            {l.name}
+                                            {l.last.dose != null && (
+                                                <span className="font-normal tabular-nums text-[var(--text-muted)]">
+                                                    {l.last.estimate ? '~' : ''}
+                                                    {fmtDose(l.last.dose)} {unitText(l.last.unit)}
+                                                </span>
+                                            )}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                        {!q.trim() && ((onPack && feat.on('packs') && packs.length === 0) || (onProduct && feat.on('products'))) && (
+                            <div className="mt-3 flex flex-col items-start gap-2 text-sm">
+                                {onPack && feat.on('packs') && packs.length === 0 && (
+                                    <button type="button" className="link-button" onClick={() => onPack()}>
+                                        {tr('A pack of doses taken together')}
+                                    </button>
+                                )}
+                                {onProduct && feat.on('products') && (
+                                    <button type="button" className="link-button" onClick={() => onProduct()}>
+                                        {tr('A product with several ingredients')}
+                                    </button>
+                                )}
+                            </div>
                         )}
                         {isCareSearch(q) && <CareNote q={q} />}
                         {q.trim() && (
                             <div className="mt-2 flex flex-col">
+                                {/* Saved packs matching the search query. */}
+                                {onPack &&
+                                    feat.on('packs') &&
+                                    packHits.map(p => (
+                                        <button
+                                            type="button"
+                                            key={p.id}
+                                            className="flex items-center gap-3 py-2 text-start rounded-[var(--radius-md)] hover:bg-[var(--surface-hover)] -mx-2 px-2"
+                                            onClick={() => onPack(p.id)}
+                                        >
+                                            <span className="flex-1 min-w-0 text-sm text-[var(--text)]">
+                                                {p.name}
+                                                <span className="block truncate text-xs text-[var(--text-muted)]">{packSummary(p, byId)}</span>
+                                            </span>
+                                            <span className="shrink-0 text-xs text-[var(--text-muted)]">{tr('Pack')}</span>
+                                        </button>
+                                    ))}
                                 {/* A box the site knows (lib/products.ts), opened in the product form. */}
                                 {onProduct &&
                                     feat.on('products') &&

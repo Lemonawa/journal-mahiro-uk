@@ -174,6 +174,7 @@ test('every page’s path reads back as the same page', () => {
         { page: 'journal', session: 'abc' },
         { page: 'journal', substance: '2c-b' },
         { page: 'settings', sub: 'medicines' },
+        { page: 'settings', sub: 'packs' },
         { page: 'settings', sub: 'privacy' },
         { page: 'settings', sub: 'features' },
         { page: 'emergency' },
