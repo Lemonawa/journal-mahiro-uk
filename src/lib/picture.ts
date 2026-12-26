@@ -1,5 +1,5 @@
 import { loadStructure } from '../components/Molecule';
-import { chartTop, clipPieces, clockTimes, curvePieces, lasting, loads, nightSpan, SHADE, stackEnd, stackPieces, stackShade, stacks, type CurveDose, type LoadKind } from './curve';
+import { chartTop, clipPieces, clockTimes, curvePieces, doseMarks, lasting, loads, nightSpan, SHADE, stackEnd, stackPieces, stackShade, stacks, WITHOUT, type CurveDose, type LoadKind } from './curve';
 import { canvasColour as colour } from './canvasColour';
 import { currentLang, dateLocale, tr } from './i18n';
 import { featureOn } from './features';
@@ -478,15 +478,15 @@ const shortDay = (t: number) => new Date(t).toLocaleDateString(dateLocale(), { m
 /** The night along a line, just as the session chart draws it
  *  (SessionChart), at twice its size, in the app's light theme: three
  *  gridlines, each dose's curve in its colour over a faint fill of it, a
- *  hollow ring on the baseline where it was taken, the clock times under,
- *  and "now" a dotted upright with the word over it; with Shaded range
+ *  hollow ring on that curve where it was taken (on the baseline for a
+ *  first dose) with a faint line on from it as the curve would have gone
+ *  without that dose, the clock times under, and "now" a dotted upright with the word over it; with Shaded range
  *  turned on, a fainter fill after each curve too, for as long as it may
  *  still be going on. Which curve is which is said under the chart, each
  *  substance's name in its colour. */
 function timeline(ctx: CanvasRenderingContext2D, p: NightPicture, x0: number, y0: number, w: number) {
     const span = spanOf(p);
     const x = (t: number) => x0 + ((t - span.start) / (span.end - span.start)) * w;
-    const order = [...p.doses].sort((a, b) => a.time - b.time);
     const now = p.now && p.now.at >= span.start && p.now.at <= span.end ? p.now : null;
 
     // The chart's own measures (TOP, BASE, its times' line) at 2x, and its
@@ -545,9 +545,20 @@ function timeline(ctx: CanvasRenderingContext2D, p: NightPicture, x0: number, y0
         }
         ctx.globalAlpha = 1;
     }
-    ctx.lineWidth = 4;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
+    // Under the curves: how each would have gone on without each later dose.
+    const marks = stacks(p.doses).flatMap(ds => doseMarks(ds, x, yc, span.end));
+    ctx.lineWidth = 3;
+    ctx.globalAlpha = WITHOUT;
+    for (const m of marks) {
+        if (!m.without.length) continue;
+        trace(m.without);
+        ctx.strokeStyle = colour(m.dose.color);
+        ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 4;
     for (const { ds, ps } of drawnGroups) {
         trace(ps);
         ctx.strokeStyle = colour(ds[0].color);
@@ -565,10 +576,10 @@ function timeline(ctx: CanvasRenderingContext2D, p: NightPicture, x0: number, y0
         ctx.stroke();
     }
     ctx.restore();
-    for (const d of order) {
+    for (const { dose: d, y: dy } of marks) {
         if (d.time < span.start || d.time > span.end) continue;
         ctx.beginPath();
-        ctx.arc(x(d.time), y(0), 8, 0, Math.PI * 2);
+        ctx.arc(x(d.time), dy, 8, 0, Math.PI * 2);
         ctx.fillStyle = C.card;
         ctx.fill();
         ctx.lineWidth = 4;

@@ -200,6 +200,46 @@ export function stackPieces(ds: CurveDose[], x: (t: number) => number, y: (level
     return pts.slice(1).map((p, k) => ({ line: [pts[k], p] }));
 }
 
+/** Where one dose of a stack is marked, and what it changed. */
+export interface DoseMark<T extends CurveDose> {
+    dose: T;
+    /** The height of its stack's own curve when it was taken. */
+    y: number;
+    /** How the doses before it would have gone on without it, from then until
+     *  they land. Empty for a first dose, one taken with the first, or one
+     *  taken once those before it were over. */
+    without: Piece[];
+}
+
+/** How faint the line without a dose is against the curve itself. */
+export const WITHOUT = 0.42;
+
+/** A mark for each dose of a stack, on the stack's own curve at the time it
+ *  was taken. Nothing of a first dose is felt yet, so its mark is on the
+ *  baseline; one taken before the last wore off is up on the curve, and the
+ *  curve without it parts from there: what's between the two is what that
+ *  dose added. One with no timing has no curve to be on, and stays on the
+ *  baseline. `ds` is one stack, in the order taken (stacks). */
+export function doseMarks<T extends CurveDose>(ds: T[], x: (t: number) => number, y: (level: number) => number, until?: number): DoseMark<T>[] {
+    const curve = stackPieces(ds, x, y, until);
+    return ds.map((dose, k) => {
+        const before = ds.slice(0, k).filter(d => d.course);
+        if (!dose.course || levelsAt(before, dose.time) <= 0) return { dose, y: y(0), without: [] };
+        // Read off the curve as it's drawn, so the mark sits on the line.
+        const at = yOnPieces(curve, x(dose.time)) ?? y(levelsAt(before, dose.time));
+        const land = stackSpan(before)[1];
+        const end = until == null ? land : Math.min(land, until);
+        if (end <= dose.time) return { dose, y: at, without: [] };
+        const n = 240;
+        const pts: Point[] = [[x(dose.time), at]];
+        for (let j = 1; j <= n; j++) {
+            const t = dose.time + ((end - dose.time) * j) / n;
+            pts.push([x(t), y(levelsAt(before, t))]);
+        }
+        return { dose, y: at, without: pts.slice(1).map((p, j) => ({ line: [pts[j], p] })) };
+    });
+}
+
 /** The same dose lasting as long as its source allows: at its peak, and going
  *  on at all, until the latest it gives. One drawn from its half-life alone
  *  has nothing longer: that isn't how long it's felt. */

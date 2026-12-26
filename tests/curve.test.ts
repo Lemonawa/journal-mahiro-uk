@@ -2,7 +2,7 @@ import { data } from './setup';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readdirSync } from 'node:fs';
-import { chartTop, clipPieces, clockTimes, curvePieces, lasting, levelAt, loadKindOf, loads, nightSpan, shaded, stackLatest, stackPieces, stackShade, stackTop, type CurveDose } from '../src/lib/curve';
+import { chartTop, clipPieces, clockTimes, curvePieces, doseMarks, lasting, levelAt, loadKindOf, loads, nightSpan, shaded, stackLatest, stackPieces, stackShade, stackTop, type CurveDose } from '../src/lib/curve';
 import { yOnPieces, type Piece } from '../src/components/scrub';
 import { courseOf, halfLifeCourse, latestOf } from '../src/lib/time';
 import type { Detail } from '../src/lib/data';
@@ -76,6 +76,38 @@ test('a second dose of the same thing is one curve, taller where they overlap', 
     const last = ps[ps.length - 1];
     assert.equal(first[0], t0);
     assert.equal('line' in last ? last.line[1][0] : last.cubic[3][0], t0 + 305 * MIN);
+});
+
+test('a later dose is marked on the curve it adds to, and the curve without it goes on from there', () => {
+    const x = (t: number) => (t - t0) / MIN;
+    const y = (level: number) => 100 - level * 100;
+    const ds = [dose(t0), dose(t0 + 200 * MIN)];
+    const [first, second] = doseMarks(ds, x, y);
+    assert.equal(first.y, 100);
+    assert.deepEqual(first.without, []);
+    // On the line as it's drawn, above the baseline.
+    assert.equal(second.y, yOnPieces(stackPieces(ds, x, y), 200));
+    assert.ok(second.y < 90);
+    // From the mark to where the first alone lands, never above the curve.
+    const lines = second.without.map(p => ('line' in p ? p.line : assert.fail('only lines')));
+    assert.deepEqual(lines[0][0], [200, second.y]);
+    assert.deepEqual(lines[lines.length - 1][1], [300, 100]);
+    assert.ok(Math.abs(yOnPieces(second.without, 250)! - y(levelAt(ds[0], t0 + 250 * MIN))) < 0.5);
+    for (const px of [220, 250, 290]) assert.ok(yOnPieces(second.without, px)! >= yOnPieces(stackPieces(ds, x, y), px)! - 0.5);
+    // Stopped at the chart's edge with everything else.
+    const cut = doseMarks(ds, x, y, t0 + 240 * MIN)[1].without;
+    const end = cut[cut.length - 1];
+    assert.equal('line' in end && end.line[1][0], 240);
+});
+
+test('a dose with nothing under it is marked on the baseline, with no line without it', () => {
+    const x = (t: number) => (t - t0) / MIN;
+    const y = (level: number) => 100 - level * 100;
+    const marked = (ds: CurveDose[]) => doseMarks(ds, x, y).map(m => [m.y, m.without.length]);
+    // Taken together, taken after the first was over, and one with no timing.
+    assert.deepEqual(marked([dose(t0), dose(t0)]), [[100, 0], [100, 0]]);
+    assert.deepEqual(marked([dose(t0), dose(t0 + 400 * MIN)]), [[100, 0], [100, 0]]);
+    assert.deepEqual(marked([dose(t0), dose(t0 + 100 * MIN, { course: null })]), [[100, 0], [100, 0]]);
 });
 
 test('doses of one thing are where the furthest along of them is', async () => {

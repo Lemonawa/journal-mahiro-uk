@@ -7,7 +7,7 @@ import { useElementSize } from '../hooks/useElementSize';
 import { DRAW_MS, DrawnCurve } from './DrawnCurve';
 import { clockBy, type Course } from '../lib/time';
 import type { Wording } from '../lib/wording';
-import { chartTop, clockTimes, loads, nightSpan, stackEnd, stackLatest, stackPieces, stackShade, stackStage, stacks, stageOf, type LoadKind, type Stage } from '../lib/curve';
+import { chartTop, clockTimes, doseMarks, loads, nightSpan, stackEnd, stackLatest, stackPieces, stackShade, stackStage, stacks, stageOf, WITHOUT, type LoadKind, type Stage } from '../lib/curve';
 import { useScrub, yOnPieces, type Piece } from './scrub';
 import { phraseList, tr } from '../lib/i18n';
 import { useFeature } from '../lib/features';
@@ -22,6 +22,11 @@ import { useFeature } from '../lib/features';
    (Settings, Features), a paler shade of its colour reaches on from there to
    the longest of it, for as long as it may still be going on.
 
+   Each dose's dot is on its own substance's curve at the time it was taken:
+   on the baseline for a first dose, up on the curve for one taken before the
+   last wore off. From there a faint line goes on as the curve would have
+   without it, so what that dose added is what's between the two.
+
    Press and slide along it (or point at it) to read any moment: a cursor
    with the time, a point on each curve, and where each dose is then.
 
@@ -32,10 +37,11 @@ import { useFeature } from '../lib/features';
    wrong width, then jumped.
 
    Each time it appears it draws itself, at the right width from its first
-   frame: each dose's dot pops onto the baseline, its curve is drawn on from
-   there left to right (DrawnCurve: eased, with a blurred streak at the pen
-   while it's fast), doses one after another in the order taken, and "now"
-   comes in last, once the curves have landed. */
+   frame: a first dose's dot pops onto the baseline, its curve is drawn on
+   from there left to right (DrawnCurve: eased, with a blurred streak at the
+   pen while it's fast), substances one after another in the order taken, a
+   later dose's dot as the pen gets to it, and the lines without each dose and
+   "now" come in last, once the curves have landed. */
 
 /** Between one dose's curve starting and the next one's, ms. */
 const STAGGER = 80;
@@ -216,7 +222,7 @@ const pathOf = (ps: Piece[]) =>
 /** One thing's curve with its wash and its shade. They're worked out when the
  *  doses or the chart's size change, not again with every move along it:
  *  after many drinks in a night, the reading would lag behind the finger. */
-function StackCurve({ ds, start, end, plotW, base, top, withShade, fillOpacity, delay, height }: { ds: ChartDose[]; start: number; end: number; plotW: number; base: number; top: number; withShade: boolean; fillOpacity: number; delay: number; height: number }) {
+function StackCurve({ ds, start, end, plotW, base, top, withShade, fillOpacity, delay, landed, height }: { ds: ChartDose[]; start: number; end: number; plotW: number; base: number; top: number; withShade: boolean; fillOpacity: number; delay: number; landed: number; height: number }) {
     const drawn = useMemo(() => {
         const { x, yc } = scalesOf(start, end, plotW, base, top);
         const ps = stackPieces(ds, x, yc, end);
@@ -231,9 +237,50 @@ function StackCurve({ ds, start, end, plotW, base, top, withShade, fillOpacity, 
             d,
             fillD: `${d} L${lastPt[0]} ${base} L${firstPt[0]} ${base} Z`,
             shadeD: shade.length ? `${pathOf(shade)} Z` : undefined,
+            without: doseMarks(ds, x, yc, end)
+                .filter(m => m.without.length)
+                .map(m => ({ id: m.dose.id, d: pathOf(m.without) })),
         };
     }, [ds, start, end, plotW, base, top, withShade]);
-    return drawn && <DrawnCurve {...drawn} color={ds[0].color} fillOpacity={fillOpacity} delay={delay} height={height} />;
+    if (!drawn) return null;
+    const { without, ...curve } = drawn;
+    return (
+        <g>
+            {/* Under the curve: how it would have gone on without each later dose. */}
+            {without.map(w => (
+                <g key={w.id} className="chart-appear" style={{ animationDelay: `${landed}ms` }}>
+                    <path d={w.d} fill="none" stroke={ds[0].color} strokeWidth={1.5} strokeLinejoin="round" opacity={WITHOUT} />
+                </g>
+            ))}
+            <DrawnCurve {...curve} color={ds[0].color} fillOpacity={fillOpacity} delay={delay} height={height} />
+        </g>
+    );
+}
+
+/** One thing's doses, each a dot on its curve when it was taken. */
+function StackDots({ ds, start, end, plotW, base, top, delay }: { ds: ChartDose[]; start: number; end: number; plotW: number; base: number; top: number; delay: number }) {
+    const dots = useMemo(() => {
+        const { x, yc } = scalesOf(start, end, plotW, base, top);
+        const from = ds[0].time;
+        const land = Math.min(end, stackEnd(ds) ?? end);
+        return doseMarks(ds, x, yc, end)
+            .filter(m => m.dose.time >= start && m.dose.time <= end)
+            .map(m => ({
+                id: m.dose.id,
+                color: m.dose.color,
+                cx: x(m.dose.time),
+                cy: m.y,
+                // About when the pen gets there.
+                after: m.dose.time > from && land > from ? 60 + DRAW_MS * Math.min(1, (m.dose.time - from) / (land - from)) : 0,
+            }));
+    }, [ds, start, end, plotW, base, top]);
+    return (
+        <>
+            {dots.map(d => (
+                <circle key={d.id} cx={d.cx} cy={d.cy} r={4} fill="var(--bg)" stroke={d.color} strokeWidth={2} className="chart-mark" style={{ animationDelay: `${Math.round(delay + d.after)}ms` }} />
+            ))}
+        </>
+    );
 }
 
 export function SessionChart({ doses, now, height = H0, corner, marks }: { doses: ChartDose[]; now: number; height?: number; corner?: ReactNode; marks?: ChartMark[] }) {
@@ -341,6 +388,7 @@ export function SessionChart({ doses, now, height = H0, corner, marks }: { doses
                                 withShade={withShade}
                                 fillOpacity={cx === null ? 0.1 : 0.07}
                                 delay={(order.get(ds[0].id) ?? 0) + 60}
+                                landed={landed}
                                 height={H}
                             />
                         ))}
@@ -364,21 +412,9 @@ export function SessionChart({ doses, now, height = H0, corner, marks }: { doses
                             );
                         })}
                     </g>
-                    {doses
-                        .filter(d => d.time >= start && d.time <= end)
-                        .map(d => (
-                            <circle
-                                key={`dot-${d.id}`}
-                                cx={x(d.time)}
-                                cy={y(0)}
-                                r={4}
-                                fill="var(--bg)"
-                                stroke={d.color}
-                                strokeWidth={2}
-                                className="chart-mark"
-                                style={{ animationDelay: `${order.get(d.id) ?? 0}ms` }}
-                            />
-                        ))}
+                    {groups.map(ds => (
+                        <StackDots key={ds[0].id} ds={ds} start={start} end={end} plotW={plotW} base={BASE} top={top} delay={order.get(ds[0].id) ?? 0} />
+                    ))}
                     {/* How it felt, where it was felt: a fine upright with its mark on Shulgin's scale above. */}
                     {felt.map(m => (
                         <g key={m.id} className="chart-appear" style={{ animationDelay: `${landed}ms` }}>
